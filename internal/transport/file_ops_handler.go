@@ -39,6 +39,31 @@ func (c *GRPCClient) handleFileOpRequest(ctx context.Context, req *pb.FileOperat
 }
 
 func executeLocalFileOp(ctx context.Context, req *pb.FileOperationRequestPayload) *pb.FileOperationResponsePayload {
+	resp := runLocalFileOp(ctx, req)
+	if resp.GetError() != "" {
+		resp.Error = hideSharedRoot(resp.GetError(), filepath.Clean(paths.GetSharedDir()))
+	}
+	return resp
+}
+
+// hideSharedRoot rewrites the host paths in an error message (os errors quote them) as paths inside the
+// shared folder, the way the user sees them, so the API does not learn the host's layout.
+func hideSharedRoot(msg, sharedRoot string) string {
+	roots := []string{sharedRoot}
+	if real, err := filepath.EvalSymlinks(sharedRoot); err == nil && real != sharedRoot {
+		roots = append(roots, real)
+	}
+	for _, root := range roots {
+		if root == "/" || root == "" {
+			continue
+		}
+		msg = strings.ReplaceAll(msg, root+"/", "/")
+		msg = strings.ReplaceAll(msg, root, "/")
+	}
+	return msg
+}
+
+func runLocalFileOp(ctx context.Context, req *pb.FileOperationRequestPayload) *pb.FileOperationResponsePayload {
 	reqID := req.GetRequestId()
 	sharedRoot := filepath.Clean(paths.GetSharedDir())
 	if err := os.MkdirAll(sharedRoot, 0755); err != nil {
