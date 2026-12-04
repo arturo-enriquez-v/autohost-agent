@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -247,12 +248,42 @@ const (
 	labelComposeService     = "com.docker.compose.service"
 )
 
+// checkComposeProjectFile accepts a configured compose file only when it belongs to a Compose project that
+// exists on this node. The agent runs as root and the path comes from the server's configuration, so any
+// other file (one a user could write, or a path elsewhere on the host) is refused instead of run.
+func checkComposeProjectFile(ctx context.Context, runner CommandRunner, path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return fmt.Errorf("compose file path %q must be absolute and clean", path)
+	}
+	out, err := runner.Exec(ctx, "docker", "compose", "ls", "--all", "--format", "json")
+	if err != nil {
+		return fmt.Errorf("list compose projects: %w", err)
+	}
+	var projects []struct {
+		ConfigFiles string `json:"ConfigFiles"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &projects); err != nil {
+		return fmt.Errorf("list compose projects: %w", err)
+	}
+	for _, p := range projects {
+		for _, f := range strings.Split(p.ConfigFiles, ",") {
+			if filepath.Clean(strings.TrimSpace(f)) == path {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("compose file %s is not a file of any Docker Compose project on this node", path)
+}
+
 // recreateArgs builds the "docker compose ... up -d --force-recreate <service>" arguments. With a compose
 // file configured it uses that file and the configured service name (or serviceName). Without one it reads
 // the project, files and service from the Compose labels of the container, so users only have to turn the
 // strategy on.
 func recreateArgs(ctx context.Context, runner CommandRunner, rc RecreateConfig, containerID, serviceName string) ([]string, error) {
 	if rc.ComposeFilePath != "" {
+		if err := checkComposeProjectFile(ctx, runner, rc.ComposeFilePath); err != nil {
+			return nil, err
+		}
 		target := rc.ServiceName
 		if target == "" {
 			target = serviceName

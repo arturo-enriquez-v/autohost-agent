@@ -17,6 +17,10 @@ type MockRunner struct {
 }
 
 func (m *MockRunner) Exec(ctx context.Context, cmd string, args ...string) (string, error) {
+	// Listing compose projects is a lookup, not an action: answer it without recording it.
+	if len(args) > 1 && args[0] == "compose" && args[1] == "ls" {
+		return `[{"Name":"app","ConfigFiles":"/opt/app/compose.yml"}]`, nil
+	}
 	full := cmd + " " + strings.Join(args, " ")
 	m.Commands = append(m.Commands, full)
 	if m.Fail {
@@ -141,6 +145,7 @@ func TestAutoHealEngine(t *testing.T) {
 // labelRunner answers "docker inspect" with the given labels JSON and records every command.
 type labelRunner struct {
 	labels   string
+	projects string // output of `docker compose ls --all --format json`; empty means no projects
 	commands []string
 }
 
@@ -149,6 +154,12 @@ func (r *labelRunner) Exec(_ context.Context, cmd string, args ...string) (strin
 	if len(args) > 0 && args[0] == "inspect" {
 		return r.labels + "\n", nil
 	}
+	if len(args) > 1 && args[0] == "compose" && args[1] == "ls" {
+		if r.projects == "" {
+			return "[]\n", nil
+		}
+		return r.projects + "\n", nil
+	}
 	return "ok", nil
 }
 
@@ -156,6 +167,7 @@ func TestRecreateArgs(t *testing.T) {
 	composeLabels := `{"com.docker.compose.project":"shop","com.docker.compose.project.working_dir":"/opt/shop",` +
 		`"com.docker.compose.project.config_files":"/opt/shop/compose.yml,/opt/shop/compose.prod.yml",` +
 		`"com.docker.compose.service":"web"}`
+	projects := `[{"Name":"app","Status":"running(1)","ConfigFiles":"/srv/app/compose.yml,/srv/app/compose.override.yml"}]`
 	tests := []struct {
 		name    string
 		rc      RecreateConfig
@@ -165,6 +177,12 @@ func TestRecreateArgs(t *testing.T) {
 	}{
 		{"configured file", RecreateConfig{ComposeFilePath: "/srv/app/compose.yml", ServiceName: "api"}, "",
 			"compose -f /srv/app/compose.yml up -d --force-recreate api", ""},
+		{"configured override file", RecreateConfig{ComposeFilePath: "/srv/app/compose.override.yml", ServiceName: "api"}, "",
+			"compose -f /srv/app/compose.override.yml up -d --force-recreate api", ""},
+		{"file of no compose project", RecreateConfig{ComposeFilePath: "/tmp/evil.yml", ServiceName: "api"}, "",
+			"", "not a file of any Docker Compose project"},
+		{"relative file", RecreateConfig{ComposeFilePath: "srv/app/compose.yml"}, "", "", "must be absolute"},
+		{"unclean file", RecreateConfig{ComposeFilePath: "/srv/app/../app/compose.yml"}, "", "", "must be absolute and clean"},
 		{"from labels", RecreateConfig{}, composeLabels,
 			"compose -p shop --project-directory /opt/shop -f /opt/shop/compose.yml -f /opt/shop/compose.prod.yml up -d --force-recreate web", ""},
 		{"labels with service override", RecreateConfig{ServiceName: "worker"}, composeLabels,
@@ -176,7 +194,7 @@ func TestRecreateArgs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			runner := &labelRunner{labels: tt.labels}
+			runner := &labelRunner{labels: tt.labels, projects: projects}
 			args, err := recreateArgs(context.Background(), runner, tt.rc, "shop-web-1", "shop-web-1")
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
