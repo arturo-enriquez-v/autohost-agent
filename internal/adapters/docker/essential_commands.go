@@ -56,11 +56,50 @@ func Start(appName domain.AppName) error {
 
 	fmt.Printf("🔄 Levantando aplicación '%s'...\n", appName)
 	// Run from the app dir — compose.yml is auto-discovered, no -f needed.
-	output, err := pexec.ExecWithDirOutput(appDir, "docker", "compose", "up", "-d")
+	// --quiet-pull keeps the image download progress out of the output, which ends up in the job error.
+	output, err := pexec.ExecWithDirOutput(appDir, "docker", "compose", "up", "-d", "--quiet-pull")
 	if err != nil {
-		return fmt.Errorf("exit status: %w\n%s", err, output)
+		return fmt.Errorf("%w\n%s", err, tailOutput(output, composeErrorLines, composeErrorBytes))
 	}
 	return nil
+}
+
+// How much of a failed compose command's output goes into the error: the cause is in the last lines.
+const (
+	composeErrorLines = 20
+	composeErrorBytes = 4000
+)
+
+// tailOutput returns the last maxLines non-empty lines of a command's output, at most maxBytes long.
+// Progress bars redraw a line with carriage returns, so only the text after the last one is kept.
+func tailOutput(out string, maxLines, maxBytes int) string {
+	var lines []string
+	for _, l := range strings.Split(out, "\n") {
+		if i := strings.LastIndexByte(l, '\r'); i >= 0 {
+			l = l[i+1:]
+		}
+		if l = strings.TrimRight(l, " \t"); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	omitted := len(lines) > maxLines
+	if omitted {
+		lines = lines[len(lines)-maxLines:]
+	}
+	tail := strings.Join(lines, "\n")
+	if len(tail) > maxBytes {
+		tail = tail[len(tail)-maxBytes:]
+		if i := strings.IndexByte(tail, '\n'); i >= 0 {
+			tail = tail[i+1:]
+		} else {
+			tail = strings.ToValidUTF8(tail, "") // a single long line may be cut inside a rune
+		}
+		omitted = true
+	}
+	if omitted {
+		return "...\n" + tail
+	}
+	return tail
 }
 
 func Remove(appName domain.AppName) error {
