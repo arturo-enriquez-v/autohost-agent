@@ -19,7 +19,7 @@ var (
 	// ErrForbiddenNamespace is returned when a service shares host namespaces.
 	ErrForbiddenNamespace = errors.New("security violation: sharing host namespaces (pid, ipc, uts, network) is forbidden")
 
-	// ErrForbiddenCapability is returned when a service requests dangerous Linux capabilities.
+	// ErrForbiddenCapability is returned when a service adds a Linux capability outside allowedCapabilities.
 	ErrForbiddenCapability = errors.New("security violation: dangerous capability in 'cap_add' is forbidden")
 
 	// ErrForbiddenDevice is returned when a service tries to map host devices.
@@ -32,36 +32,24 @@ var (
 	ErrForbiddenVolume = errors.New("security violation: volume mount targets a forbidden path or escapes app directory")
 )
 
-// Dangerous Linux capabilities that allow container escape or host compromise.
-var dangerousCapabilities = map[string]bool{
-	"ALL":             true,
-	"CAP_ALL":         true,
-	"SYS_ADMIN":       true,
-	"CAP_SYS_ADMIN":   true,
-	"SYS_PTRACE":      true,
-	"CAP_SYS_PTRACE":  true,
-	"SYS_MODULE":      true,
-	"CAP_SYS_MODULE":  true,
-	"DAC_OVERRIDE":    true,
-	"CAP_DAC_OVERRIDE": true,
-	"DAC_READ_SEARCH": true,
-	"CAP_DAC_READ_SEARCH": true,
-	"SYS_RAWIO":       true,
-	"CAP_SYS_RAWIO":   true,
-	"SYS_BOOT":        true,
-	"CAP_SYS_BOOT":    true,
-	"SYS_CHROOT":      true,
-	"CAP_SYS_CHROOT":  true,
-	"SYS_TIME":        true,
-	"CAP_SYS_TIME":    true,
-	"AUDIT_CONTROL":   true,
-	"CAP_AUDIT_CONTROL": true,
-	"AUDIT_WRITE":     true,
-	"CAP_AUDIT_WRITE": true,
-	"MAC_ADMIN":       true,
-	"CAP_MAC_ADMIN":   true,
-	"MAC_OVERRIDE":    true,
-	"CAP_MAC_OVERRIDE": true,
+// allowedCapabilities are the capabilities a service may add (without the CAP_ prefix): what homelab
+// apps ask for (networking and VPNs, ping, file ownership, process priority, locked memory). Anything else,
+// e.g. SYS_ADMIN, SYS_PTRACE, BPF or DAC_READ_SEARCH, can break out of the container or read the host. The
+// API keeps the same list (internal/core/apps/capabilities.go): change both together.
+var allowedCapabilities = map[string]bool{
+	"NET_ADMIN":        true,
+	"NET_RAW":          true,
+	"NET_BIND_SERVICE": true,
+	"NET_BROADCAST":    true,
+	"CHOWN":            true,
+	"FOWNER":           true,
+	"FSETID":           true,
+	"SETUID":           true,
+	"SETGID":           true,
+	"KILL":             true,
+	"SYS_NICE":         true,
+	"SYS_RESOURCE":     true,
+	"IPC_LOCK":         true,
 }
 
 // Sensitive root/system paths that must never be mounted directly from the host.
@@ -87,9 +75,9 @@ var sensitiveHostPaths = []string{
 
 // composeRoot represents the top-level structure of a docker-compose.yml file.
 type composeRoot struct {
-	Version  string                     `yaml:"version"`
+	Version  string                    `yaml:"version"`
 	Services map[string]composeService `yaml:"services"`
-	Volumes  map[string]any             `yaml:"volumes"`
+	Volumes  map[string]any            `yaml:"volumes"`
 }
 
 // composeService represents a service block inside docker-compose.yml.
@@ -98,6 +86,8 @@ type composeService struct {
 	Pid         string   `yaml:"pid"`
 	Ipc         string   `yaml:"ipc"`
 	Uts         string   `yaml:"uts"`
+	UsernsMode  string   `yaml:"userns_mode"`
+	Cgroup      string   `yaml:"cgroup"`
 	NetworkMode string   `yaml:"network_mode"`
 	CapAdd      []string `yaml:"cap_add"`
 	Devices     []any    `yaml:"devices"`
@@ -141,14 +131,17 @@ func validateService(svcName string, svc composeService, appDir string, topLevel
 	if isHostNamespace(svc.Pid) || isHostNamespace(svc.Ipc) || isHostNamespace(svc.Uts) {
 		return fmt.Errorf("%w: (pid: %q, ipc: %q, uts: %q)", ErrForbiddenNamespace, svc.Pid, svc.Ipc, svc.Uts)
 	}
+	if isHostNamespace(svc.UsernsMode) || isHostNamespace(svc.Cgroup) {
+		return fmt.Errorf("%w: (userns_mode: %q, cgroup: %q)", ErrForbiddenNamespace, svc.UsernsMode, svc.Cgroup)
+	}
 	if strings.EqualFold(strings.TrimSpace(svc.NetworkMode), "host") {
 		return fmt.Errorf("%w: 'network_mode: host' is not permitted", ErrForbiddenNamespace)
 	}
 
 	// 3. Check capabilities (cap_add)
 	for _, cap := range svc.CapAdd {
-		normalized := strings.ToUpper(strings.TrimSpace(cap))
-		if dangerousCapabilities[normalized] {
+		normalized := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(cap)), "CAP_")
+		if !allowedCapabilities[normalized] {
 			return fmt.Errorf("%w: capability %q is not permitted", ErrForbiddenCapability, cap)
 		}
 	}

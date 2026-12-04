@@ -194,3 +194,30 @@ services:
 		t.Fatalf("expected ErrForbiddenVolume, got: %v", err)
 	}
 }
+
+// Only the capabilities in the allowlist pass, with or without the CAP_ prefix and in any case.
+func TestValidateCompose_CapabilityAllowlist(t *testing.T) {
+	compose := func(cap string) string {
+		return "services:\n  app:\n    image: alpine\n    cap_add:\n      - " + cap + "\n"
+	}
+	for _, ok := range []string{"NET_ADMIN", "cap_net_raw", " CHOWN ", "SYS_NICE"} {
+		if err := ValidateCompose(compose(ok), "/var/lib/autohost/apps/myapp"); err != nil {
+			t.Errorf("%q: unexpected error %v", ok, err)
+		}
+	}
+	// Not in the old denylist, but each one reaches the host.
+	for _, bad := range []string{"BPF", "PERFMON", "SYSLOG", "LINUX_IMMUTABLE", "CAP_SETFCAP", "CHECKPOINT_RESTORE", "SYS_ADMIN", "ALL"} {
+		if err := ValidateCompose(compose(bad), "/var/lib/autohost/apps/myapp"); !errors.Is(err, ErrForbiddenCapability) {
+			t.Errorf("%q: expected ErrForbiddenCapability, got %v", bad, err)
+		}
+	}
+}
+
+func TestValidateCompose_HostUsernsAndCgroupForbidden(t *testing.T) {
+	for _, opt := range []string{"userns_mode: host", "cgroup: host"} {
+		compose := "services:\n  app:\n    image: alpine\n    " + opt + "\n"
+		if err := ValidateCompose(compose, "/var/lib/autohost/apps/myapp"); !errors.Is(err, ErrForbiddenNamespace) {
+			t.Errorf("%q: expected ErrForbiddenNamespace, got %v", opt, err)
+		}
+	}
+}
