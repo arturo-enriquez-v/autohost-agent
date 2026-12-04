@@ -79,7 +79,7 @@ func (c *MarketplaceInstall) Execute(_ context.Context, payload map[string]any) 
 
 	// Inject optional hardware passthrough devices or capabilities if provided
 	if len(p.Devices) > 0 || len(p.CapAdd) > 0 {
-		if updated, err := injectHardwareOptions(composeContent, p.Devices, p.CapAdd); err == nil {
+		if updated, err := injectHardwareOptions(composeContent, p.Env["service-name"], p.Devices, p.CapAdd); err == nil {
 			composeContent = updated
 		}
 	}
@@ -139,8 +139,10 @@ func validateEnvKeys(env map[string]string) error {
 	return nil
 }
 
-// injectHardwareOptions merges devices and cap_add into the first service in the compose YAML.
-func injectHardwareOptions(composeContent string, devices []string, capAdd []string) (string, error) {
+// injectHardwareOptions sets devices and cap_add on the app's main service: the one named mainService
+// (catalog templates name it after the `service-name` setting, next to helpers such as "<name>-db"), or
+// else the first one by name, so a database container never gets the GPU by chance.
+func injectHardwareOptions(composeContent, mainService string, devices []string, capAdd []string) (string, error) {
 	var raw map[string]any
 	if err := yaml.Unmarshal([]byte(composeContent), &raw); err != nil {
 		return composeContent, err
@@ -149,19 +151,26 @@ func injectHardwareOptions(composeContent string, devices []string, capAdd []str
 	if !ok || len(svcs) == 0 {
 		return composeContent, nil
 	}
-	for name, val := range svcs {
-		svcMap, ok := val.(map[string]any)
-		if !ok {
-			continue
+	target := mainService
+	if _, ok := svcs[target].(map[string]any); !ok {
+		names := make([]string, 0, len(svcs))
+		for name, val := range svcs {
+			if _, ok := val.(map[string]any); ok {
+				names = append(names, name)
+			}
 		}
-		if len(devices) > 0 {
-			svcMap["devices"] = devices
+		if len(names) == 0 {
+			return composeContent, nil
 		}
-		if len(capAdd) > 0 {
-			svcMap["cap_add"] = capAdd
-		}
-		svcs[name] = svcMap
-		break
+		sort.Strings(names)
+		target = names[0]
+	}
+	svcMap := svcs[target].(map[string]any)
+	if len(devices) > 0 {
+		svcMap["devices"] = devices
+	}
+	if len(capAdd) > 0 {
+		svcMap["cap_add"] = capAdd
 	}
 	out, err := yaml.Marshal(raw)
 	if err != nil {
