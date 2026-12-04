@@ -197,7 +197,7 @@ func runLocalFileOp(ctx context.Context, req *pb.FileOperationRequestPayload) *p
 				Error:     "destination already exists",
 			}
 		}
-		if err := os.Rename(fullPath, destFullPath); err != nil {
+		if err := moveFile(fullPath, destFullPath); err != nil {
 			return &pb.FileOperationResponsePayload{
 				RequestId: reqID,
 				Success:   false,
