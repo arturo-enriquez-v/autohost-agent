@@ -95,15 +95,15 @@ download_release() {
   local tag="$1"
   local asset="${BIN_NAME}-${OS}-${ARCH}"
   local url_bin="https://github.com/${REPO}/releases/download/${tag}/${asset}"
-  local url_sum="https://github.com/${REPO}/releases/download/${tag}/checksums_${tag}.txt"
+  local url_sum="https://github.com/${REPO}/releases/download/${tag}/checksums_${tag#v}.txt" # GoReleaser drops the "v"
 
   log_info "Descargando binario: $url_bin"
   curl -fLsS -H "User-Agent: $(ua)" -o "${TMP_DIR}/${BIN_NAME}" "$url_bin"
 
   log_info "Descargando checksums: $url_sum"
   curl -fLsS -H "User-Agent: $(ua)" -o "${TMP_DIR}/checksums.txt" "$url_sum" || {
-    log_warn "No se encontró archivo de checksums (continuando sin verificación)."
-    return 0
+    log_error "No se pudo descargar el archivo de checksums."
+    exit 1
   }
 
   local shacmd
@@ -114,7 +114,8 @@ download_release() {
       cd "$TMP_DIR"
       expected="$(grep -E "[[:space:]]${asset}$" checksums.txt | awk '{print $1}' || true)"
       if [ -z "${expected}" ]; then
-        log_warn "No se encontró checksum para ${asset} (continuando)."
+        log_error "No se encontró checksum para ${asset}."
+        exit 1
       else
         actual="$($shacmd "${BIN_NAME}" | awk '{print $1}')"
         if [ "$expected" != "$actual" ]; then
