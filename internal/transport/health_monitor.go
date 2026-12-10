@@ -35,6 +35,9 @@ type healthCheckConfig struct {
 	Enabled            bool
 	AutoHealConfig     string
 	AutoHealState      string
+	// ConsecutiveFailures is the count the API last stored. It is used only when the agent has no count of
+	// its own for the monitor (after the agent restarts).
+	ConsecutiveFailures int
 }
 
 // healthMonitor manages all active health check loops of the agent.
@@ -81,7 +84,10 @@ func (hm *healthMonitor) upsert(ctx context.Context, cfg healthCheckConfig, resu
 
 	loopCtx, cancel := context.WithCancel(ctx)
 	hm.cancels[cfg.MonitorID] = cancel
-	initialFailures := hm.failures[cfg.MonitorID]
+	initialFailures, ok := hm.failures[cfg.MonitorID]
+	if !ok {
+		initialFailures = max(cfg.ConsecutiveFailures, 0)
+	}
 
 	interval := time.Duration(cfg.IntervalSeconds) * time.Second
 	if interval <= 0 {

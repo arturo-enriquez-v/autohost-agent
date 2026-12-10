@@ -1721,21 +1721,22 @@ func (x *ContainerListPayload) GetError() string {
 // or changed (disabling it sends enabled = false), and for every enabled monitor on each reconnection
 // (the agent drops its checks when the stream ends).
 type ConfigureHealthCheckPayload struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	MonitorId          string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
-	ServiceName        string                 `protobuf:"bytes,2,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`                         // For "process": the Docker container to check.
-	CheckType          string                 `protobuf:"bytes,3,opt,name=check_type,json=checkType,proto3" json:"check_type,omitempty"`                               // "process" (the container is running), "tcp" or "http".
-	HttpUrl            string                 `protobuf:"bytes,4,opt,name=http_url,json=httpUrl,proto3" json:"http_url,omitempty"`                                     // For "http".
-	HttpExpectedStatus int32                  `protobuf:"varint,5,opt,name=http_expected_status,json=httpExpectedStatus,proto3" json:"http_expected_status,omitempty"` // For "http".
-	TcpHost            string                 `protobuf:"bytes,6,opt,name=tcp_host,json=tcpHost,proto3" json:"tcp_host,omitempty"`                                     // For "tcp".
-	TcpPort            int32                  `protobuf:"varint,7,opt,name=tcp_port,json=tcpPort,proto3" json:"tcp_port,omitempty"`                                    // For "tcp".
-	IntervalSeconds    int32                  `protobuf:"varint,8,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
-	FailureThreshold   int32                  `protobuf:"varint,9,opt,name=failure_threshold,json=failureThreshold,proto3" json:"failure_threshold,omitempty"` // Consecutive failures before the service is "down".
-	Enabled            bool                   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	AutoHealConfig     string                 `protobuf:"bytes,11,opt,name=auto_heal_config,json=autoHealConfig,proto3" json:"auto_heal_config,omitempty"` // JSON of the monitor's auto-heal configuration; empty when off.
-	AutoHealState      string                 `protobuf:"bytes,12,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"`    // JSON of the last auto-heal state the API stored, to resume it.
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	MonitorId           string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
+	ServiceName         string                 `protobuf:"bytes,2,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`                         // For "process": the Docker container to check.
+	CheckType           string                 `protobuf:"bytes,3,opt,name=check_type,json=checkType,proto3" json:"check_type,omitempty"`                               // "process" (the container is running), "tcp" or "http".
+	HttpUrl             string                 `protobuf:"bytes,4,opt,name=http_url,json=httpUrl,proto3" json:"http_url,omitempty"`                                     // For "http".
+	HttpExpectedStatus  int32                  `protobuf:"varint,5,opt,name=http_expected_status,json=httpExpectedStatus,proto3" json:"http_expected_status,omitempty"` // For "http".
+	TcpHost             string                 `protobuf:"bytes,6,opt,name=tcp_host,json=tcpHost,proto3" json:"tcp_host,omitempty"`                                     // For "tcp".
+	TcpPort             int32                  `protobuf:"varint,7,opt,name=tcp_port,json=tcpPort,proto3" json:"tcp_port,omitempty"`                                    // For "tcp".
+	IntervalSeconds     int32                  `protobuf:"varint,8,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
+	FailureThreshold    int32                  `protobuf:"varint,9,opt,name=failure_threshold,json=failureThreshold,proto3" json:"failure_threshold,omitempty"` // Consecutive failures before the service is "down".
+	Enabled             bool                   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	AutoHealConfig      string                 `protobuf:"bytes,11,opt,name=auto_heal_config,json=autoHealConfig,proto3" json:"auto_heal_config,omitempty"`               // JSON of the monitor's auto-heal configuration; empty when off.
+	AutoHealState       string                 `protobuf:"bytes,12,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"`                  // JSON of the last auto-heal state the API stored, to resume it.
+	ConsecutiveFailures int32                  `protobuf:"varint,13,opt,name=consecutive_failures,json=consecutiveFailures,proto3" json:"consecutive_failures,omitempty"` // Failures the API last stored. A restarted agent resumes the count
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ConfigureHealthCheckPayload) Reset() {
@@ -1850,6 +1851,13 @@ func (x *ConfigureHealthCheckPayload) GetAutoHealState() string {
 		return x.AutoHealState
 	}
 	return ""
+}
+
+func (x *ConfigureHealthCheckPayload) GetConsecutiveFailures() int32 {
+	if x != nil {
+		return x.ConsecutiveFailures
+	}
+	return 0
 }
 
 // Remove a service monitor from the agent. Sent when the monitor is deleted.
@@ -2995,7 +3003,7 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\n" +
 	"containers\x18\x01 \x03(\v2\x1c.node_agent.v1.ContainerInfoR\n" +
 	"containers\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xc5\x03\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\xf8\x03\n" +
 	"\x1bConfigureHealthCheckPayload\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12!\n" +
@@ -3011,7 +3019,8 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\aenabled\x18\n" +
 	" \x01(\bR\aenabled\x12(\n" +
 	"\x10auto_heal_config\x18\v \x01(\tR\x0eautoHealConfig\x12&\n" +
-	"\x0fauto_heal_state\x18\f \x01(\tR\rautoHealState\"7\n" +
+	"\x0fauto_heal_state\x18\f \x01(\tR\rautoHealState\x121\n" +
+	"\x14consecutive_failures\x18\r \x01(\x05R\x13consecutiveFailures\"7\n" +
 	"\x16StopHealthCheckPayload\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\"\xe5\x01\n" +

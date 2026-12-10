@@ -61,6 +61,39 @@ func TestHealthMonitor_KeepsFailuresAcrossRestarts(t *testing.T) {
 	}
 }
 
+// A restarted agent has no count of its own: it resumes from the one the API stored, so a service that is
+// still down stays "down" instead of going back to "degraded" and alerting again.
+func TestHealthMonitor_ResumesFailuresFromAPI(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hm := newHealthMonitor()
+	defer hm.stopAll()
+	results := make(chan *pb.NodeMessage, 8)
+	cfg := healthCheckConfig{
+		MonitorID: "mon-1", ServiceName: "web", CheckType: "http",
+		HTTPURL: ts.URL, HTTPExpectedStatus: 200, IntervalSeconds: 1, Enabled: true,
+		ConsecutiveFailures: 5,
+	}
+
+	hm.upsert(ctx, cfg, results)
+	if got := nextFailures(t, results); got != 6 {
+		t.Fatalf("first check after a restart: failures = %d, want 6", got)
+	}
+
+	// The agent's own count wins over the one in the payload, which may be older.
+	hm.stopAll()
+	cfg.ConsecutiveFailures = 2
+	hm.upsert(ctx, cfg, results)
+	if got := nextFailures(t, results); got != 7 {
+		t.Fatalf("after re-sending the monitor: failures = %d, want 7", got)
+	}
+}
+
 // A new or re-sent monitor is checked right away, not after its first interval.
 func TestHealthMonitor_ChecksRightAway(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))

@@ -360,18 +360,19 @@ func (c *GRPCClient) connectStream(ctx context.Context, client pb.NodeAgentServi
 			go c.handleCollectLogs(streamCtx, p.CollectLogs, results)
 		case *pb.ServerMessage_ConfigureHealthCheck:
 			cfg := healthCheckConfig{
-				MonitorID:          p.ConfigureHealthCheck.GetMonitorId(),
-				ServiceName:        p.ConfigureHealthCheck.GetServiceName(),
-				CheckType:          p.ConfigureHealthCheck.GetCheckType(),
-				HTTPURL:            p.ConfigureHealthCheck.GetHttpUrl(),
-				HTTPExpectedStatus: int(p.ConfigureHealthCheck.GetHttpExpectedStatus()),
-				TCPHost:            p.ConfigureHealthCheck.GetTcpHost(),
-				TCPPort:            int(p.ConfigureHealthCheck.GetTcpPort()),
-				IntervalSeconds:    int(p.ConfigureHealthCheck.GetIntervalSeconds()),
-				FailureThreshold:   int(p.ConfigureHealthCheck.GetFailureThreshold()),
-				Enabled:            p.ConfigureHealthCheck.GetEnabled(),
-				AutoHealConfig:     p.ConfigureHealthCheck.GetAutoHealConfig(),
-				AutoHealState:      p.ConfigureHealthCheck.GetAutoHealState(),
+				MonitorID:           p.ConfigureHealthCheck.GetMonitorId(),
+				ServiceName:         p.ConfigureHealthCheck.GetServiceName(),
+				CheckType:           p.ConfigureHealthCheck.GetCheckType(),
+				HTTPURL:             p.ConfigureHealthCheck.GetHttpUrl(),
+				HTTPExpectedStatus:  int(p.ConfigureHealthCheck.GetHttpExpectedStatus()),
+				TCPHost:             p.ConfigureHealthCheck.GetTcpHost(),
+				TCPPort:             int(p.ConfigureHealthCheck.GetTcpPort()),
+				IntervalSeconds:     int(p.ConfigureHealthCheck.GetIntervalSeconds()),
+				FailureThreshold:    int(p.ConfigureHealthCheck.GetFailureThreshold()),
+				Enabled:             p.ConfigureHealthCheck.GetEnabled(),
+				AutoHealConfig:      p.ConfigureHealthCheck.GetAutoHealConfig(),
+				AutoHealState:       p.ConfigureHealthCheck.GetAutoHealState(),
+				ConsecutiveFailures: int(p.ConfigureHealthCheck.GetConsecutiveFailures()),
 			}
 			c.healthMon.upsert(streamCtx, cfg, results)
 		case *pb.ServerMessage_StopHealthCheck:
