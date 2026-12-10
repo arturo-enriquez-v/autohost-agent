@@ -93,7 +93,7 @@ type containerInfo struct {
 	Status  string          `json:"status"`
 	CPU     string          `json:"cpu,omitempty"`
 	Mem     string          `json:"mem,omitempty"`
-	MemPerc string          `json:"memPerc,omitempty"`
+	MemPerc string          `json:"mem_perc,omitempty"`
 	Ports   []ContainerPort `json:"ports,omitempty"`
 }
 
@@ -319,7 +319,7 @@ func containerStats(ctx context.Context, name string) ExecuteResult {
 		Name    string `json:"name"`
 		CPU     string `json:"cpu"`
 		Mem     string `json:"mem"`
-		MemPerc string `json:"memPerc"`
+		MemPerc string `json:"mem_perc"`
 	}
 
 	payload := singleStats{
