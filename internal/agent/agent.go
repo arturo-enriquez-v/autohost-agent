@@ -18,27 +18,18 @@ import (
 // Agent is the top-level orchestrator that coordinates all subsystems:
 // gRPC (heartbeats, metrics, command reception) and job execution.
 type Agent struct {
-	cfg             *Config
-	configPath      string
-	version         string
-	apiClient       *httpclient.Client
-	grpcClient      *transport.GRPCClient
-	registry        *dispatcher.Registry
-	stateStore      state.Store
-	lastKnownTokens struct {
-		access  string
-		refresh string
-	}
+	cfg        *Config
+	configPath string
+	version    string
+	apiClient  *httpclient.Client
+	grpcClient *transport.GRPCClient
+	registry   *dispatcher.Registry
+	stateStore state.Store
 }
 
 // New creates and wires all agent subsystems.
 func New(cfg *Config, version string) *Agent {
-	var apiClient *httpclient.Client
-	if cfg.RefreshToken != "" {
-		apiClient = httpclient.NewClientWithRefresh(cfg.APIURL, cfg.AgentToken, cfg.RefreshToken)
-	} else {
-		apiClient = httpclient.NewClient(cfg.APIURL, cfg.AgentToken)
-	}
+	apiClient := httpclient.NewClient(cfg.APIURL, cfg.AgentToken)
 
 	stateStore, err := state.New()
 	if err != nil {
@@ -81,8 +72,6 @@ func New(cfg *Config, version string) *Agent {
 		registry:   registry,
 		stateStore: stateStore,
 	}
-	a.lastKnownTokens.access = cfg.AgentToken
-	a.lastKnownTokens.refresh = cfg.RefreshToken
 	return a
 }
 

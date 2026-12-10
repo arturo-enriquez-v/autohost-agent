@@ -14,7 +14,6 @@ type Config struct {
 	WSURL          string   `yaml:"ws_url"`
 	GRPCAddress    string   `yaml:"grpc_address"`
 	AgentToken     string   `yaml:"agent_token"`
-	RefreshToken   string   `yaml:"refresh_token"`
 	NodeID         string   `yaml:"node_id"`
 	Tags           []string `yaml:"tags"`
 	StorageDir     string   `yaml:"storage_dir"`

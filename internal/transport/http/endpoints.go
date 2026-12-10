@@ -8,7 +8,6 @@ const (
 	EndpointHeartbeat     = "/v1/heartbeats/heartbeat"
 	EndpointVersionReport = "/v1/heartbeats/version"
 	EndpointMetrics       = "/v1/node-metrics/metrics"
-	EndpointRefreshToken  = "/v1/auth/refresh"
 	EndpointNetworkStats  = "/v1/agent/network-stats"
 	EndpointRenewCert     = "/v1/enrollments/renew-cert"
 )
