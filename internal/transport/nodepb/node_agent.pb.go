@@ -85,53 +85,6 @@ func (CommandType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{0}
 }
 
-// ProfileType selects what the agent should sample. Unused: see RequestProfilePayload.
-type ProfileType int32
-
-const (
-	ProfileType_PROFILE_TYPE_HEAP ProfileType = 0 // Heap / memory allocation snapshot (instantaneous).
-	ProfileType_PROFILE_TYPE_CPU  ProfileType = 1 // CPU sampling for duration_seconds.
-)
-
-// Enum value maps for ProfileType.
-var (
-	ProfileType_name = map[int32]string{
-		0: "PROFILE_TYPE_HEAP",
-		1: "PROFILE_TYPE_CPU",
-	}
-	ProfileType_value = map[string]int32{
-		"PROFILE_TYPE_HEAP": 0,
-		"PROFILE_TYPE_CPU":  1,
-	}
-)
-
-func (x ProfileType) Enum() *ProfileType {
-	p := new(ProfileType)
-	*p = x
-	return p
-}
-
-func (x ProfileType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ProfileType) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_node_agent_v1_node_agent_proto_enumTypes[1].Descriptor()
-}
-
-func (ProfileType) Type() protoreflect.EnumType {
-	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[1]
-}
-
-func (x ProfileType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ProfileType.Descriptor instead.
-func (ProfileType) EnumDescriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{1}
-}
-
 // Final state of a job. The agent only reports COMPLETED or FAILED; RUNNING is never sent.
 type JobStatus int32
 
@@ -166,11 +119,11 @@ func (x JobStatus) String() string {
 }
 
 func (JobStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_node_agent_v1_node_agent_proto_enumTypes[2].Descriptor()
+	return file_proto_node_agent_v1_node_agent_proto_enumTypes[1].Descriptor()
 }
 
 func (JobStatus) Type() protoreflect.EnumType {
-	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[2]
+	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[1]
 }
 
 func (x JobStatus) Number() protoreflect.EnumNumber {
@@ -179,7 +132,7 @@ func (x JobStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use JobStatus.Descriptor instead.
 func (JobStatus) EnumDescriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{2}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{1}
 }
 
 type FileOpType int32
@@ -224,11 +177,11 @@ func (x FileOpType) String() string {
 }
 
 func (FileOpType) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_node_agent_v1_node_agent_proto_enumTypes[3].Descriptor()
+	return file_proto_node_agent_v1_node_agent_proto_enumTypes[2].Descriptor()
 }
 
 func (FileOpType) Type() protoreflect.EnumType {
-	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[3]
+	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[2]
 }
 
 func (x FileOpType) Number() protoreflect.EnumNumber {
@@ -237,7 +190,7 @@ func (x FileOpType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FileOpType.Descriptor instead.
 func (FileOpType) EnumDescriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{3}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{2}
 }
 
 // One command the agent can run. The agent streams one per command on every (re)connection,
@@ -373,7 +326,6 @@ type NodeMessage struct {
 	//	*NodeMessage_LogEntry
 	//	*NodeMessage_Metric
 	//	*NodeMessage_HealthResult
-	//	*NodeMessage_ProfileData
 	//	*NodeMessage_ContainerList
 	//	*NodeMessage_LogDiagnostic
 	//	*NodeMessage_NetworkStats
@@ -468,15 +420,6 @@ func (x *NodeMessage) GetHealthResult() *HealthCheckResultPayload {
 	return nil
 }
 
-func (x *NodeMessage) GetProfileData() *ProfileDataPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*NodeMessage_ProfileData); ok {
-			return x.ProfileData
-		}
-	}
-	return nil
-}
-
 func (x *NodeMessage) GetContainerList() *ContainerListPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*NodeMessage_ContainerList); ok {
@@ -564,10 +507,6 @@ type NodeMessage_HealthResult struct {
 	HealthResult *HealthCheckResultPayload `protobuf:"bytes,5,opt,name=health_result,json=healthResult,proto3,oneof"` // After each health check run.
 }
 
-type NodeMessage_ProfileData struct {
-	ProfileData *ProfileDataPayload `protobuf:"bytes,6,opt,name=profile_data,json=profileData,proto3,oneof"` // Unused.
-}
-
 type NodeMessage_ContainerList struct {
 	ContainerList *ContainerListPayload `protobuf:"bytes,7,opt,name=container_list,json=containerList,proto3,oneof"` // While a container stream is active.
 }
@@ -606,8 +545,6 @@ func (*NodeMessage_Metric) isNodeMessage_Payload() {}
 
 func (*NodeMessage_HealthResult) isNodeMessage_Payload() {}
 
-func (*NodeMessage_ProfileData) isNodeMessage_Payload() {}
-
 func (*NodeMessage_ContainerList) isNodeMessage_Payload() {}
 
 func (*NodeMessage_LogDiagnostic) isNodeMessage_Payload() {}
@@ -632,7 +569,6 @@ type ServerMessage struct {
 	//	*ServerMessage_StopLogs
 	//	*ServerMessage_ConfigureHealthCheck
 	//	*ServerMessage_StopHealthCheck
-	//	*ServerMessage_RequestProfile
 	//	*ServerMessage_StreamContainers
 	//	*ServerMessage_StopContainers
 	//	*ServerMessage_CollectLogs
@@ -724,15 +660,6 @@ func (x *ServerMessage) GetStopHealthCheck() *StopHealthCheckPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*ServerMessage_StopHealthCheck); ok {
 			return x.StopHealthCheck
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetRequestProfile() *RequestProfilePayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_RequestProfile); ok {
-			return x.RequestProfile
 		}
 	}
 	return nil
@@ -843,10 +770,6 @@ type ServerMessage_StopHealthCheck struct {
 	StopHealthCheck *StopHealthCheckPayload `protobuf:"bytes,5,opt,name=stop_health_check,json=stopHealthCheck,proto3,oneof"` // Remove a health check.
 }
 
-type ServerMessage_RequestProfile struct {
-	RequestProfile *RequestProfilePayload `protobuf:"bytes,6,opt,name=request_profile,json=requestProfile,proto3,oneof"` // Unused.
-}
-
 type ServerMessage_StreamContainers struct {
 	StreamContainers *StreamContainersPayload `protobuf:"bytes,7,opt,name=stream_containers,json=streamContainers,proto3,oneof"` // Start reporting containers.
 }
@@ -892,8 +815,6 @@ func (*ServerMessage_StopLogs) isServerMessage_Payload() {}
 func (*ServerMessage_ConfigureHealthCheck) isServerMessage_Payload() {}
 
 func (*ServerMessage_StopHealthCheck) isServerMessage_Payload() {}
-
-func (*ServerMessage_RequestProfile) isServerMessage_Payload() {}
 
 func (*ServerMessage_StreamContainers) isServerMessage_Payload() {}
 
@@ -2957,305 +2878,6 @@ func (x *FileOperationResponsePayload) GetEntries() []*FileEntryInfo {
 	return nil
 }
 
-// Unused: the API never sends it and ignores ProfileDataPayload. Kept so old peers still parse.
-type RequestProfilePayload struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // Correlation ID (UUID).
-	ProfileType     ProfileType            `protobuf:"varint,2,opt,name=profile_type,json=profileType,proto3,enum=node_agent.v1.ProfileType" json:"profile_type,omitempty"`
-	DurationSeconds int32                  `protobuf:"varint,3,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"` // Only for PROFILE_TYPE_CPU (0 = 30 s).
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *RequestProfilePayload) Reset() {
-	*x = RequestProfilePayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[34]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RequestProfilePayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RequestProfilePayload) ProtoMessage() {}
-
-func (x *RequestProfilePayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[34]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RequestProfilePayload.ProtoReflect.Descriptor instead.
-func (*RequestProfilePayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{34}
-}
-
-func (x *RequestProfilePayload) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *RequestProfilePayload) GetProfileType() ProfileType {
-	if x != nil {
-		return x.ProfileType
-	}
-	return ProfileType_PROFILE_TYPE_HEAP
-}
-
-func (x *RequestProfilePayload) GetDurationSeconds() int32 {
-	if x != nil {
-		return x.DurationSeconds
-	}
-	return 0
-}
-
-// Unused: see RequestProfilePayload.
-type ProfileDataPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // From RequestProfilePayload.
-	ProfileType   ProfileType            `protobuf:"varint,2,opt,name=profile_type,json=profileType,proto3,enum=node_agent.v1.ProfileType" json:"profile_type,omitempty"`
-	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`   // Raw pprof output.
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"` // Non-empty when collection failed.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ProfileDataPayload) Reset() {
-	*x = ProfileDataPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[35]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProfileDataPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProfileDataPayload) ProtoMessage() {}
-
-func (x *ProfileDataPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[35]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProfileDataPayload.ProtoReflect.Descriptor instead.
-func (*ProfileDataPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{35}
-}
-
-func (x *ProfileDataPayload) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *ProfileDataPayload) GetProfileType() ProfileType {
-	if x != nil {
-		return x.ProfileType
-	}
-	return ProfileType_PROFILE_TYPE_HEAP
-}
-
-func (x *ProfileDataPayload) GetData() []byte {
-	if x != nil {
-		return x.Data
-	}
-	return nil
-}
-
-func (x *ProfileDataPayload) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-// Same fields as MetricPayload. Legacy: current agents send MetricPayload on Connect instead.
-type MetricRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	CpuUsagePercent    float32                `protobuf:"fixed32,1,opt,name=cpu_usage_percent,json=cpuUsagePercent,proto3" json:"cpu_usage_percent,omitempty"`
-	RamTotalBytes      uint64                 `protobuf:"varint,2,opt,name=ram_total_bytes,json=ramTotalBytes,proto3" json:"ram_total_bytes,omitempty"`
-	RamUsedBytes       uint64                 `protobuf:"varint,3,opt,name=ram_used_bytes,json=ramUsedBytes,proto3" json:"ram_used_bytes,omitempty"`
-	RamAvailableBytes  uint64                 `protobuf:"varint,4,opt,name=ram_available_bytes,json=ramAvailableBytes,proto3" json:"ram_available_bytes,omitempty"`
-	RamUsagePercent    float32                `protobuf:"fixed32,5,opt,name=ram_usage_percent,json=ramUsagePercent,proto3" json:"ram_usage_percent,omitempty"`
-	DiskTotalBytes     uint64                 `protobuf:"varint,6,opt,name=disk_total_bytes,json=diskTotalBytes,proto3" json:"disk_total_bytes,omitempty"`
-	DiskUsedBytes      uint64                 `protobuf:"varint,7,opt,name=disk_used_bytes,json=diskUsedBytes,proto3" json:"disk_used_bytes,omitempty"`
-	DiskAvailableBytes uint64                 `protobuf:"varint,8,opt,name=disk_available_bytes,json=diskAvailableBytes,proto3" json:"disk_available_bytes,omitempty"`
-	DiskUsagePercent   float32                `protobuf:"fixed32,9,opt,name=disk_usage_percent,json=diskUsagePercent,proto3" json:"disk_usage_percent,omitempty"`
-	UptimeSeconds      int64                  `protobuf:"varint,10,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
-	CpuTempCelsius     float32                `protobuf:"fixed32,11,opt,name=cpu_temp_celsius,json=cpuTempCelsius,proto3" json:"cpu_temp_celsius,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
-}
-
-func (x *MetricRequest) Reset() {
-	*x = MetricRequest{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[36]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetricRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetricRequest) ProtoMessage() {}
-
-func (x *MetricRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[36]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetricRequest.ProtoReflect.Descriptor instead.
-func (*MetricRequest) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{36}
-}
-
-func (x *MetricRequest) GetCpuUsagePercent() float32 {
-	if x != nil {
-		return x.CpuUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamTotalBytes() uint64 {
-	if x != nil {
-		return x.RamTotalBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamUsedBytes() uint64 {
-	if x != nil {
-		return x.RamUsedBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamAvailableBytes() uint64 {
-	if x != nil {
-		return x.RamAvailableBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamUsagePercent() float32 {
-	if x != nil {
-		return x.RamUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskTotalBytes() uint64 {
-	if x != nil {
-		return x.DiskTotalBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskUsedBytes() uint64 {
-	if x != nil {
-		return x.DiskUsedBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskAvailableBytes() uint64 {
-	if x != nil {
-		return x.DiskAvailableBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskUsagePercent() float32 {
-	if x != nil {
-		return x.DiskUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetUptimeSeconds() int64 {
-	if x != nil {
-		return x.UptimeSeconds
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetCpuTempCelsius() float32 {
-	if x != nil {
-		return x.CpuTempCelsius
-	}
-	return 0
-}
-
-type MetricResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"` // Always true once authenticated.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MetricResponse) Reset() {
-	*x = MetricResponse{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[37]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetricResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetricResponse) ProtoMessage() {}
-
-func (x *MetricResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[37]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetricResponse.ProtoReflect.Descriptor instead.
-func (*MetricResponse) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{37}
-}
-
-func (x *MetricResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
 var File_proto_node_agent_v1_node_agent_proto protoreflect.FileDescriptor
 
 const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
@@ -3271,15 +2893,14 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x18RegisterCommandsResponse\x12\x1e\n" +
 	"\n" +
 	"registered\x18\x01 \x01(\x05R\n" +
-	"registered\"\xdd\a\n" +
+	"registered\"\xa9\a\n" +
 	"\vNodeMessage\x12@\n" +
 	"\n" +
 	"job_result\x18\x01 \x01(\v2\x1f.node_agent.v1.JobResultPayloadH\x00R\tjobResult\x12?\n" +
 	"\theartbeat\x18\x02 \x01(\v2\x1f.node_agent.v1.HeartbeatPayloadH\x00R\theartbeat\x12=\n" +
 	"\tlog_entry\x18\x03 \x01(\v2\x1e.node_agent.v1.LogEntryPayloadH\x00R\blogEntry\x126\n" +
 	"\x06metric\x18\x04 \x01(\v2\x1c.node_agent.v1.MetricPayloadH\x00R\x06metric\x12N\n" +
-	"\rhealth_result\x18\x05 \x01(\v2'.node_agent.v1.HealthCheckResultPayloadH\x00R\fhealthResult\x12F\n" +
-	"\fprofile_data\x18\x06 \x01(\v2!.node_agent.v1.ProfileDataPayloadH\x00R\vprofileData\x12L\n" +
+	"\rhealth_result\x18\x05 \x01(\v2'.node_agent.v1.HealthCheckResultPayloadH\x00R\fhealthResult\x12L\n" +
 	"\x0econtainer_list\x18\a \x01(\v2#.node_agent.v1.ContainerListPayloadH\x00R\rcontainerList\x12L\n" +
 	"\x0elog_diagnostic\x18\b \x01(\v2#.node_agent.v1.LogDiagnosticPayloadH\x00R\rlogDiagnostic\x12I\n" +
 	"\rnetwork_stats\x18\t \x01(\v2\".node_agent.v1.NetworkStatsPayloadH\x00R\fnetworkStats\x12O\n" +
@@ -3288,7 +2909,7 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x0fterminal_output\x18\v \x01(\v2$.node_agent.v1.TerminalOutputPayloadH\x00R\x0eterminalOutput\x12O\n" +
 	"\x0fterminal_closed\x18\f \x01(\v2$.node_agent.v1.TerminalClosedPayloadH\x00R\x0eterminalClosed\x12W\n" +
 	"\x10file_op_response\x18\r \x01(\v2+.node_agent.v1.FileOperationResponsePayloadH\x00R\x0efileOpResponseB\t\n" +
-	"\apayload\"\xcf\t\n" +
+	"\apayloadJ\x04\b\x06\x10\aR\fprofile_data\"\x95\t\n" +
 	"\rServerMessage\x12C\n" +
 	"\vexecute_job\x18\x01 \x01(\v2 .node_agent.v1.ExecuteJobPayloadH\x00R\n" +
 	"executeJob\x12C\n" +
@@ -3296,8 +2917,7 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"streamLogs\x12=\n" +
 	"\tstop_logs\x18\x03 \x01(\v2\x1e.node_agent.v1.StopLogsPayloadH\x00R\bstopLogs\x12b\n" +
 	"\x16configure_health_check\x18\x04 \x01(\v2*.node_agent.v1.ConfigureHealthCheckPayloadH\x00R\x14configureHealthCheck\x12S\n" +
-	"\x11stop_health_check\x18\x05 \x01(\v2%.node_agent.v1.StopHealthCheckPayloadH\x00R\x0fstopHealthCheck\x12O\n" +
-	"\x0frequest_profile\x18\x06 \x01(\v2$.node_agent.v1.RequestProfilePayloadH\x00R\x0erequestProfile\x12U\n" +
+	"\x11stop_health_check\x18\x05 \x01(\v2%.node_agent.v1.StopHealthCheckPayloadH\x00R\x0fstopHealthCheck\x12U\n" +
 	"\x11stream_containers\x18\a \x01(\v2&.node_agent.v1.StreamContainersPayloadH\x00R\x10streamContainers\x12O\n" +
 	"\x0fstop_containers\x18\b \x01(\v2$.node_agent.v1.StopContainersPayloadH\x00R\x0estopContainers\x12F\n" +
 	"\fcollect_logs\x18\t \x01(\v2!.node_agent.v1.CollectLogsPayloadH\x00R\vcollectLogs\x12_\n" +
@@ -3308,7 +2928,7 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x0fterminal_resize\x18\r \x01(\v2$.node_agent.v1.TerminalResizePayloadH\x00R\x0eterminalResize\x12L\n" +
 	"\x0eclose_terminal\x18\x0e \x01(\v2#.node_agent.v1.CloseTerminalPayloadH\x00R\rcloseTerminal\x12T\n" +
 	"\x0ffile_op_request\x18\x0f \x01(\v2*.node_agent.v1.FileOperationRequestPayloadH\x00R\rfileOpRequestB\t\n" +
-	"\apayload\"\x94\x03\n" +
+	"\apayloadJ\x04\b\x06\x10\aR\x0frequest_profile\"\x94\x03\n" +
 	"\x15HypervisorInfoPayload\x12\x18\n" +
 	"\acapable\x18\x01 \x01(\bR\acapable\x12#\n" +
 	"\rkvm_available\x18\x02 \x01(\bR\fkvmAvailable\x12+\n" +
@@ -3481,41 +3101,12 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
 	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x126\n" +
-	"\aentries\x18\x04 \x03(\v2\x1c.node_agent.v1.FileEntryInfoR\aentries\"\xa0\x01\n" +
-	"\x15RequestProfilePayload\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
-	"\fprofile_type\x18\x02 \x01(\x0e2\x1a.node_agent.v1.ProfileTypeR\vprofileType\x12)\n" +
-	"\x10duration_seconds\x18\x03 \x01(\x05R\x0fdurationSeconds\"\x9c\x01\n" +
-	"\x12ProfileDataPayload\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
-	"\fprofile_type\x18\x02 \x01(\x0e2\x1a.node_agent.v1.ProfileTypeR\vprofileType\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\xe8\x03\n" +
-	"\rMetricRequest\x12*\n" +
-	"\x11cpu_usage_percent\x18\x01 \x01(\x02R\x0fcpuUsagePercent\x12&\n" +
-	"\x0fram_total_bytes\x18\x02 \x01(\x04R\rramTotalBytes\x12$\n" +
-	"\x0eram_used_bytes\x18\x03 \x01(\x04R\framUsedBytes\x12.\n" +
-	"\x13ram_available_bytes\x18\x04 \x01(\x04R\x11ramAvailableBytes\x12*\n" +
-	"\x11ram_usage_percent\x18\x05 \x01(\x02R\x0framUsagePercent\x12(\n" +
-	"\x10disk_total_bytes\x18\x06 \x01(\x04R\x0ediskTotalBytes\x12&\n" +
-	"\x0fdisk_used_bytes\x18\a \x01(\x04R\rdiskUsedBytes\x120\n" +
-	"\x14disk_available_bytes\x18\b \x01(\x04R\x12diskAvailableBytes\x12,\n" +
-	"\x12disk_usage_percent\x18\t \x01(\x02R\x10diskUsagePercent\x12%\n" +
-	"\x0euptime_seconds\x18\n" +
-	" \x01(\x03R\ruptimeSeconds\x12(\n" +
-	"\x10cpu_temp_celsius\x18\v \x01(\x02R\x0ecpuTempCelsius\"*\n" +
-	"\x0eMetricResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess*v\n" +
+	"\aentries\x18\x04 \x03(\v2\x1c.node_agent.v1.FileEntryInfoR\aentries*v\n" +
 	"\vCommandType\x12\x18\n" +
 	"\x14COMMAND_TYPE_DEFAULT\x10\x00\x12\x17\n" +
 	"\x13COMMAND_TYPE_CUSTOM\x10\x01\x12\x1c\n" +
 	"\x18COMMAND_TYPE_INSTALL_APP\x10\x02\x12\x16\n" +
-	"\x12COMMAND_TYPE_SWARM\x10\x03*:\n" +
-	"\vProfileType\x12\x15\n" +
-	"\x11PROFILE_TYPE_HEAP\x10\x00\x12\x14\n" +
-	"\x10PROFILE_TYPE_CPU\x10\x01*T\n" +
+	"\x12COMMAND_TYPE_SWARM\x10\x03*T\n" +
 	"\tJobStatus\x12\x16\n" +
 	"\x12JOB_STATUS_RUNNING\x10\x00\x12\x18\n" +
 	"\x14JOB_STATUS_COMPLETED\x10\x01\x12\x15\n" +
@@ -3527,11 +3118,10 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x0eFILE_OP_DELETE\x10\x02\x12\x17\n" +
 	"\x13FILE_OP_PUSH_TO_URL\x10\x03\x12\x19\n" +
 	"\x15FILE_OP_PULL_FROM_URL\x10\x04\x12\x12\n" +
-	"\x0eFILE_OP_RENAME\x10\x052\x8f\x02\n" +
+	"\x0eFILE_OP_RENAME\x10\x052\xc1\x01\n" +
 	"\x10NodeAgentService\x12d\n" +
 	"\x10RegisterCommands\x12%.node_agent.v1.RegisterCommandRequest\x1a'.node_agent.v1.RegisterCommandsResponse(\x01\x12G\n" +
-	"\aConnect\x12\x1a.node_agent.v1.NodeMessage\x1a\x1c.node_agent.v1.ServerMessage(\x010\x01\x12L\n" +
-	"\rReportMetrics\x12\x1c.node_agent.v1.MetricRequest\x1a\x1d.node_agent.v1.MetricResponseB;Z9github.com/arturo/autohost-cloud-api/internal/grpc/nodepbb\x06proto3"
+	"\aConnect\x12\x1a.node_agent.v1.NodeMessage\x1a\x1c.node_agent.v1.ServerMessage(\x010\x01B;Z9github.com/arturo/autohost-cloud-api/internal/grpc/nodepbb\x06proto3"
 
 var (
 	file_proto_node_agent_v1_node_agent_proto_rawDescOnce sync.Once
@@ -3545,102 +3135,91 @@ func file_proto_node_agent_v1_node_agent_proto_rawDescGZIP() []byte {
 	return file_proto_node_agent_v1_node_agent_proto_rawDescData
 }
 
-var file_proto_node_agent_v1_node_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_proto_node_agent_v1_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_proto_node_agent_v1_node_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_proto_node_agent_v1_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_proto_node_agent_v1_node_agent_proto_goTypes = []any{
 	(CommandType)(0),                     // 0: node_agent.v1.CommandType
-	(ProfileType)(0),                     // 1: node_agent.v1.ProfileType
-	(JobStatus)(0),                       // 2: node_agent.v1.JobStatus
-	(FileOpType)(0),                      // 3: node_agent.v1.FileOpType
-	(*RegisterCommandRequest)(nil),       // 4: node_agent.v1.RegisterCommandRequest
-	(*RegisterCommandsResponse)(nil),     // 5: node_agent.v1.RegisterCommandsResponse
-	(*NodeMessage)(nil),                  // 6: node_agent.v1.NodeMessage
-	(*ServerMessage)(nil),                // 7: node_agent.v1.ServerMessage
-	(*HypervisorInfoPayload)(nil),        // 8: node_agent.v1.HypervisorInfoPayload
-	(*HeartbeatPayload)(nil),             // 9: node_agent.v1.HeartbeatPayload
-	(*MetricPayload)(nil),                // 10: node_agent.v1.MetricPayload
-	(*ExecuteJobPayload)(nil),            // 11: node_agent.v1.ExecuteJobPayload
-	(*JobResultPayload)(nil),             // 12: node_agent.v1.JobResultPayload
-	(*StreamLogsPayload)(nil),            // 13: node_agent.v1.StreamLogsPayload
-	(*StopLogsPayload)(nil),              // 14: node_agent.v1.StopLogsPayload
-	(*LogEntryPayload)(nil),              // 15: node_agent.v1.LogEntryPayload
-	(*StreamContainersPayload)(nil),      // 16: node_agent.v1.StreamContainersPayload
-	(*StopContainersPayload)(nil),        // 17: node_agent.v1.StopContainersPayload
-	(*ContainerInfo)(nil),                // 18: node_agent.v1.ContainerInfo
-	(*ContainerPort)(nil),                // 19: node_agent.v1.ContainerPort
-	(*ContainerListPayload)(nil),         // 20: node_agent.v1.ContainerListPayload
-	(*ConfigureHealthCheckPayload)(nil),  // 21: node_agent.v1.ConfigureHealthCheckPayload
-	(*StopHealthCheckPayload)(nil),       // 22: node_agent.v1.StopHealthCheckPayload
-	(*HealthCheckResultPayload)(nil),     // 23: node_agent.v1.HealthCheckResultPayload
-	(*CollectLogsPayload)(nil),           // 24: node_agent.v1.CollectLogsPayload
-	(*LogDiagnosticPayload)(nil),         // 25: node_agent.v1.LogDiagnosticPayload
-	(*LogSourceBundle)(nil),              // 26: node_agent.v1.LogSourceBundle
-	(*RequestNetworkStatsPayload)(nil),   // 27: node_agent.v1.RequestNetworkStatsPayload
-	(*NetworkStatsPayload)(nil),          // 28: node_agent.v1.NetworkStatsPayload
-	(*StartTerminalPayload)(nil),         // 29: node_agent.v1.StartTerminalPayload
-	(*TerminalInputPayload)(nil),         // 30: node_agent.v1.TerminalInputPayload
-	(*TerminalResizePayload)(nil),        // 31: node_agent.v1.TerminalResizePayload
-	(*CloseTerminalPayload)(nil),         // 32: node_agent.v1.CloseTerminalPayload
-	(*TerminalOutputPayload)(nil),        // 33: node_agent.v1.TerminalOutputPayload
-	(*TerminalClosedPayload)(nil),        // 34: node_agent.v1.TerminalClosedPayload
-	(*FileOperationRequestPayload)(nil),  // 35: node_agent.v1.FileOperationRequestPayload
-	(*FileEntryInfo)(nil),                // 36: node_agent.v1.FileEntryInfo
-	(*FileOperationResponsePayload)(nil), // 37: node_agent.v1.FileOperationResponsePayload
-	(*RequestProfilePayload)(nil),        // 38: node_agent.v1.RequestProfilePayload
-	(*ProfileDataPayload)(nil),           // 39: node_agent.v1.ProfileDataPayload
-	(*MetricRequest)(nil),                // 40: node_agent.v1.MetricRequest
-	(*MetricResponse)(nil),               // 41: node_agent.v1.MetricResponse
+	(JobStatus)(0),                       // 1: node_agent.v1.JobStatus
+	(FileOpType)(0),                      // 2: node_agent.v1.FileOpType
+	(*RegisterCommandRequest)(nil),       // 3: node_agent.v1.RegisterCommandRequest
+	(*RegisterCommandsResponse)(nil),     // 4: node_agent.v1.RegisterCommandsResponse
+	(*NodeMessage)(nil),                  // 5: node_agent.v1.NodeMessage
+	(*ServerMessage)(nil),                // 6: node_agent.v1.ServerMessage
+	(*HypervisorInfoPayload)(nil),        // 7: node_agent.v1.HypervisorInfoPayload
+	(*HeartbeatPayload)(nil),             // 8: node_agent.v1.HeartbeatPayload
+	(*MetricPayload)(nil),                // 9: node_agent.v1.MetricPayload
+	(*ExecuteJobPayload)(nil),            // 10: node_agent.v1.ExecuteJobPayload
+	(*JobResultPayload)(nil),             // 11: node_agent.v1.JobResultPayload
+	(*StreamLogsPayload)(nil),            // 12: node_agent.v1.StreamLogsPayload
+	(*StopLogsPayload)(nil),              // 13: node_agent.v1.StopLogsPayload
+	(*LogEntryPayload)(nil),              // 14: node_agent.v1.LogEntryPayload
+	(*StreamContainersPayload)(nil),      // 15: node_agent.v1.StreamContainersPayload
+	(*StopContainersPayload)(nil),        // 16: node_agent.v1.StopContainersPayload
+	(*ContainerInfo)(nil),                // 17: node_agent.v1.ContainerInfo
+	(*ContainerPort)(nil),                // 18: node_agent.v1.ContainerPort
+	(*ContainerListPayload)(nil),         // 19: node_agent.v1.ContainerListPayload
+	(*ConfigureHealthCheckPayload)(nil),  // 20: node_agent.v1.ConfigureHealthCheckPayload
+	(*StopHealthCheckPayload)(nil),       // 21: node_agent.v1.StopHealthCheckPayload
+	(*HealthCheckResultPayload)(nil),     // 22: node_agent.v1.HealthCheckResultPayload
+	(*CollectLogsPayload)(nil),           // 23: node_agent.v1.CollectLogsPayload
+	(*LogDiagnosticPayload)(nil),         // 24: node_agent.v1.LogDiagnosticPayload
+	(*LogSourceBundle)(nil),              // 25: node_agent.v1.LogSourceBundle
+	(*RequestNetworkStatsPayload)(nil),   // 26: node_agent.v1.RequestNetworkStatsPayload
+	(*NetworkStatsPayload)(nil),          // 27: node_agent.v1.NetworkStatsPayload
+	(*StartTerminalPayload)(nil),         // 28: node_agent.v1.StartTerminalPayload
+	(*TerminalInputPayload)(nil),         // 29: node_agent.v1.TerminalInputPayload
+	(*TerminalResizePayload)(nil),        // 30: node_agent.v1.TerminalResizePayload
+	(*CloseTerminalPayload)(nil),         // 31: node_agent.v1.CloseTerminalPayload
+	(*TerminalOutputPayload)(nil),        // 32: node_agent.v1.TerminalOutputPayload
+	(*TerminalClosedPayload)(nil),        // 33: node_agent.v1.TerminalClosedPayload
+	(*FileOperationRequestPayload)(nil),  // 34: node_agent.v1.FileOperationRequestPayload
+	(*FileEntryInfo)(nil),                // 35: node_agent.v1.FileEntryInfo
+	(*FileOperationResponsePayload)(nil), // 36: node_agent.v1.FileOperationResponsePayload
 }
 var file_proto_node_agent_v1_node_agent_proto_depIdxs = []int32{
 	0,  // 0: node_agent.v1.RegisterCommandRequest.type:type_name -> node_agent.v1.CommandType
-	12, // 1: node_agent.v1.NodeMessage.job_result:type_name -> node_agent.v1.JobResultPayload
-	9,  // 2: node_agent.v1.NodeMessage.heartbeat:type_name -> node_agent.v1.HeartbeatPayload
-	15, // 3: node_agent.v1.NodeMessage.log_entry:type_name -> node_agent.v1.LogEntryPayload
-	10, // 4: node_agent.v1.NodeMessage.metric:type_name -> node_agent.v1.MetricPayload
-	23, // 5: node_agent.v1.NodeMessage.health_result:type_name -> node_agent.v1.HealthCheckResultPayload
-	39, // 6: node_agent.v1.NodeMessage.profile_data:type_name -> node_agent.v1.ProfileDataPayload
-	20, // 7: node_agent.v1.NodeMessage.container_list:type_name -> node_agent.v1.ContainerListPayload
-	25, // 8: node_agent.v1.NodeMessage.log_diagnostic:type_name -> node_agent.v1.LogDiagnosticPayload
-	28, // 9: node_agent.v1.NodeMessage.network_stats:type_name -> node_agent.v1.NetworkStatsPayload
-	8,  // 10: node_agent.v1.NodeMessage.hypervisor_info:type_name -> node_agent.v1.HypervisorInfoPayload
-	33, // 11: node_agent.v1.NodeMessage.terminal_output:type_name -> node_agent.v1.TerminalOutputPayload
-	34, // 12: node_agent.v1.NodeMessage.terminal_closed:type_name -> node_agent.v1.TerminalClosedPayload
-	37, // 13: node_agent.v1.NodeMessage.file_op_response:type_name -> node_agent.v1.FileOperationResponsePayload
-	11, // 14: node_agent.v1.ServerMessage.execute_job:type_name -> node_agent.v1.ExecuteJobPayload
-	13, // 15: node_agent.v1.ServerMessage.stream_logs:type_name -> node_agent.v1.StreamLogsPayload
-	14, // 16: node_agent.v1.ServerMessage.stop_logs:type_name -> node_agent.v1.StopLogsPayload
-	21, // 17: node_agent.v1.ServerMessage.configure_health_check:type_name -> node_agent.v1.ConfigureHealthCheckPayload
-	22, // 18: node_agent.v1.ServerMessage.stop_health_check:type_name -> node_agent.v1.StopHealthCheckPayload
-	38, // 19: node_agent.v1.ServerMessage.request_profile:type_name -> node_agent.v1.RequestProfilePayload
-	16, // 20: node_agent.v1.ServerMessage.stream_containers:type_name -> node_agent.v1.StreamContainersPayload
-	17, // 21: node_agent.v1.ServerMessage.stop_containers:type_name -> node_agent.v1.StopContainersPayload
-	24, // 22: node_agent.v1.ServerMessage.collect_logs:type_name -> node_agent.v1.CollectLogsPayload
-	27, // 23: node_agent.v1.ServerMessage.request_network_stats:type_name -> node_agent.v1.RequestNetworkStatsPayload
-	29, // 24: node_agent.v1.ServerMessage.start_terminal:type_name -> node_agent.v1.StartTerminalPayload
-	30, // 25: node_agent.v1.ServerMessage.terminal_input:type_name -> node_agent.v1.TerminalInputPayload
-	31, // 26: node_agent.v1.ServerMessage.terminal_resize:type_name -> node_agent.v1.TerminalResizePayload
-	32, // 27: node_agent.v1.ServerMessage.close_terminal:type_name -> node_agent.v1.CloseTerminalPayload
-	35, // 28: node_agent.v1.ServerMessage.file_op_request:type_name -> node_agent.v1.FileOperationRequestPayload
-	0,  // 29: node_agent.v1.ExecuteJobPayload.command_type:type_name -> node_agent.v1.CommandType
-	2,  // 30: node_agent.v1.JobResultPayload.status:type_name -> node_agent.v1.JobStatus
-	19, // 31: node_agent.v1.ContainerInfo.ports:type_name -> node_agent.v1.ContainerPort
-	18, // 32: node_agent.v1.ContainerListPayload.containers:type_name -> node_agent.v1.ContainerInfo
-	26, // 33: node_agent.v1.LogDiagnosticPayload.sources:type_name -> node_agent.v1.LogSourceBundle
-	3,  // 34: node_agent.v1.FileOperationRequestPayload.op_type:type_name -> node_agent.v1.FileOpType
-	36, // 35: node_agent.v1.FileOperationResponsePayload.entries:type_name -> node_agent.v1.FileEntryInfo
-	1,  // 36: node_agent.v1.RequestProfilePayload.profile_type:type_name -> node_agent.v1.ProfileType
-	1,  // 37: node_agent.v1.ProfileDataPayload.profile_type:type_name -> node_agent.v1.ProfileType
-	4,  // 38: node_agent.v1.NodeAgentService.RegisterCommands:input_type -> node_agent.v1.RegisterCommandRequest
-	6,  // 39: node_agent.v1.NodeAgentService.Connect:input_type -> node_agent.v1.NodeMessage
-	40, // 40: node_agent.v1.NodeAgentService.ReportMetrics:input_type -> node_agent.v1.MetricRequest
-	5,  // 41: node_agent.v1.NodeAgentService.RegisterCommands:output_type -> node_agent.v1.RegisterCommandsResponse
-	7,  // 42: node_agent.v1.NodeAgentService.Connect:output_type -> node_agent.v1.ServerMessage
-	41, // 43: node_agent.v1.NodeAgentService.ReportMetrics:output_type -> node_agent.v1.MetricResponse
-	41, // [41:44] is the sub-list for method output_type
-	38, // [38:41] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	11, // 1: node_agent.v1.NodeMessage.job_result:type_name -> node_agent.v1.JobResultPayload
+	8,  // 2: node_agent.v1.NodeMessage.heartbeat:type_name -> node_agent.v1.HeartbeatPayload
+	14, // 3: node_agent.v1.NodeMessage.log_entry:type_name -> node_agent.v1.LogEntryPayload
+	9,  // 4: node_agent.v1.NodeMessage.metric:type_name -> node_agent.v1.MetricPayload
+	22, // 5: node_agent.v1.NodeMessage.health_result:type_name -> node_agent.v1.HealthCheckResultPayload
+	19, // 6: node_agent.v1.NodeMessage.container_list:type_name -> node_agent.v1.ContainerListPayload
+	24, // 7: node_agent.v1.NodeMessage.log_diagnostic:type_name -> node_agent.v1.LogDiagnosticPayload
+	27, // 8: node_agent.v1.NodeMessage.network_stats:type_name -> node_agent.v1.NetworkStatsPayload
+	7,  // 9: node_agent.v1.NodeMessage.hypervisor_info:type_name -> node_agent.v1.HypervisorInfoPayload
+	32, // 10: node_agent.v1.NodeMessage.terminal_output:type_name -> node_agent.v1.TerminalOutputPayload
+	33, // 11: node_agent.v1.NodeMessage.terminal_closed:type_name -> node_agent.v1.TerminalClosedPayload
+	36, // 12: node_agent.v1.NodeMessage.file_op_response:type_name -> node_agent.v1.FileOperationResponsePayload
+	10, // 13: node_agent.v1.ServerMessage.execute_job:type_name -> node_agent.v1.ExecuteJobPayload
+	12, // 14: node_agent.v1.ServerMessage.stream_logs:type_name -> node_agent.v1.StreamLogsPayload
+	13, // 15: node_agent.v1.ServerMessage.stop_logs:type_name -> node_agent.v1.StopLogsPayload
+	20, // 16: node_agent.v1.ServerMessage.configure_health_check:type_name -> node_agent.v1.ConfigureHealthCheckPayload
+	21, // 17: node_agent.v1.ServerMessage.stop_health_check:type_name -> node_agent.v1.StopHealthCheckPayload
+	15, // 18: node_agent.v1.ServerMessage.stream_containers:type_name -> node_agent.v1.StreamContainersPayload
+	16, // 19: node_agent.v1.ServerMessage.stop_containers:type_name -> node_agent.v1.StopContainersPayload
+	23, // 20: node_agent.v1.ServerMessage.collect_logs:type_name -> node_agent.v1.CollectLogsPayload
+	26, // 21: node_agent.v1.ServerMessage.request_network_stats:type_name -> node_agent.v1.RequestNetworkStatsPayload
+	28, // 22: node_agent.v1.ServerMessage.start_terminal:type_name -> node_agent.v1.StartTerminalPayload
+	29, // 23: node_agent.v1.ServerMessage.terminal_input:type_name -> node_agent.v1.TerminalInputPayload
+	30, // 24: node_agent.v1.ServerMessage.terminal_resize:type_name -> node_agent.v1.TerminalResizePayload
+	31, // 25: node_agent.v1.ServerMessage.close_terminal:type_name -> node_agent.v1.CloseTerminalPayload
+	34, // 26: node_agent.v1.ServerMessage.file_op_request:type_name -> node_agent.v1.FileOperationRequestPayload
+	0,  // 27: node_agent.v1.ExecuteJobPayload.command_type:type_name -> node_agent.v1.CommandType
+	1,  // 28: node_agent.v1.JobResultPayload.status:type_name -> node_agent.v1.JobStatus
+	18, // 29: node_agent.v1.ContainerInfo.ports:type_name -> node_agent.v1.ContainerPort
+	17, // 30: node_agent.v1.ContainerListPayload.containers:type_name -> node_agent.v1.ContainerInfo
+	25, // 31: node_agent.v1.LogDiagnosticPayload.sources:type_name -> node_agent.v1.LogSourceBundle
+	2,  // 32: node_agent.v1.FileOperationRequestPayload.op_type:type_name -> node_agent.v1.FileOpType
+	35, // 33: node_agent.v1.FileOperationResponsePayload.entries:type_name -> node_agent.v1.FileEntryInfo
+	3,  // 34: node_agent.v1.NodeAgentService.RegisterCommands:input_type -> node_agent.v1.RegisterCommandRequest
+	5,  // 35: node_agent.v1.NodeAgentService.Connect:input_type -> node_agent.v1.NodeMessage
+	4,  // 36: node_agent.v1.NodeAgentService.RegisterCommands:output_type -> node_agent.v1.RegisterCommandsResponse
+	6,  // 37: node_agent.v1.NodeAgentService.Connect:output_type -> node_agent.v1.ServerMessage
+	36, // [36:38] is the sub-list for method output_type
+	34, // [34:36] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_proto_node_agent_v1_node_agent_proto_init() }
@@ -3654,7 +3233,6 @@ func file_proto_node_agent_v1_node_agent_proto_init() {
 		(*NodeMessage_LogEntry)(nil),
 		(*NodeMessage_Metric)(nil),
 		(*NodeMessage_HealthResult)(nil),
-		(*NodeMessage_ProfileData)(nil),
 		(*NodeMessage_ContainerList)(nil),
 		(*NodeMessage_LogDiagnostic)(nil),
 		(*NodeMessage_NetworkStats)(nil),
@@ -3669,7 +3247,6 @@ func file_proto_node_agent_v1_node_agent_proto_init() {
 		(*ServerMessage_StopLogs)(nil),
 		(*ServerMessage_ConfigureHealthCheck)(nil),
 		(*ServerMessage_StopHealthCheck)(nil),
-		(*ServerMessage_RequestProfile)(nil),
 		(*ServerMessage_StreamContainers)(nil),
 		(*ServerMessage_StopContainers)(nil),
 		(*ServerMessage_CollectLogs)(nil),
@@ -3685,8 +3262,8 @@ func file_proto_node_agent_v1_node_agent_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_node_agent_v1_node_agent_proto_rawDesc), len(file_proto_node_agent_v1_node_agent_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   38,
+			NumEnums:      3,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
