@@ -32,7 +32,7 @@ type NetworkInterfaceStats struct {
 // parsed from /proc/net/tcp and /proc/net/tcp6 (state 0x0A = LISTEN).
 type ListeningPort struct {
 	Port     uint16 `json:"port"`
-	Protocol string `json:"protocol"` // "tcp" | "udp"
+	Protocol string `json:"protocol"`  // "tcp" | "udp"
 	BindAddr string `json:"bind_addr"` // "0.0.0.0", "127.0.0.1", "100.64.0.x", "::" etc.
 }
 

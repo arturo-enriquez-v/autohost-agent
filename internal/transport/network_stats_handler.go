@@ -8,8 +8,8 @@ import (
 	"encoding/json"
 	"log"
 
-	pb "autohost-agent/internal/transport/nodepb"
 	"autohost-agent/internal/transport/http"
+	pb "autohost-agent/internal/transport/nodepb"
 	"autohost-agent/pkg/sysinfo"
 )
 

@@ -26,13 +26,13 @@ type tailscaleStatusPartial struct {
 		TailscaleIPs []string `json:"TailscaleIPs"`
 	} `json:"Self"`
 	Peer map[string]struct {
-		HostName     string   `json:"HostName"`
-		DNSName      string   `json:"DNSName"`
-		TailscaleIPs []string `json:"TailscaleIPs"`
-		Online       bool     `json:"Online"`
-		Active       bool     `json:"Active"`
-		Relay        string   `json:"Relay"`
-		LastHandshake string  `json:"LastHandshake"`
+		HostName      string   `json:"HostName"`
+		DNSName       string   `json:"DNSName"`
+		TailscaleIPs  []string `json:"TailscaleIPs"`
+		Online        bool     `json:"Online"`
+		Active        bool     `json:"Active"`
+		Relay         string   `json:"Relay"`
+		LastHandshake string   `json:"LastHandshake"`
 	} `json:"Peer"`
 }
 

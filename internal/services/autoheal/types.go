@@ -19,14 +19,14 @@ const (
 )
 
 type AutoHealConfig struct {
-	Enabled                      bool           `json:"enabled"`
-	ConsecutiveFailuresThreshold int            `json:"consecutive_failures_threshold"`
-	GracePeriodSeconds           int64          `json:"grace_period_seconds"`
+	Enabled                      bool  `json:"enabled"`
+	ConsecutiveFailuresThreshold int   `json:"consecutive_failures_threshold"`
+	GracePeriodSeconds           int64 `json:"grace_period_seconds"`
 	// Container is the container restarted and recreated. Empty: the monitor's service name, which for
 	// HTTP and TCP checks may be just a label.
-	Container string `json:"container,omitempty"`
-	Restart                      RestartConfig  `json:"restart"`
-	Recreate                     RecreateConfig `json:"recreate"`
+	Container string         `json:"container,omitempty"`
+	Restart   RestartConfig  `json:"restart"`
+	Recreate  RecreateConfig `json:"recreate"`
 }
 
 type RestartConfig struct {
@@ -59,7 +59,7 @@ type CommandRunner interface {
 }
 
 type AutoHealCallbacks struct {
-	OnStatusChange   func(serviceName string, previousStatus, newStatus ServiceStatus)
+	OnStatusChange    func(serviceName string, previousStatus, newStatus ServiceStatus)
 	OnCriticalFailure func(serviceName string, state *ServiceHealthState, err error)
 	OnLog             func(message string, level string)
 }

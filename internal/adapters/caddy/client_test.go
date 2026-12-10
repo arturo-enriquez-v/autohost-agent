@@ -204,4 +204,3 @@ func TestUpsertRouteWithTLS_Modes(t *testing.T) {
 		t.Fatalf("expected TLS policy to be deleted on DeleteRoute")
 	}
 }
-

@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	pb "autohost-agent/internal/transport/nodepb"
 	"autohost-agent/internal/security"
 	"autohost-agent/internal/services/autoheal"
+	pb "autohost-agent/internal/transport/nodepb"
 )
 
 // healthCheckConfig mirrors the proto payload for local use.

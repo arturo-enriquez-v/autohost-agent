@@ -16,20 +16,20 @@ import (
 // These mirror the schema required by the AutoHost diagnostic engine.
 
 type diagnosticReport struct {
-	Summary          string             `json:"summary"`
-	SystemHealth     string             `json:"system_health"` // HEALTHY | DEGRADED | CRITICAL
-	Issues           []diagnosticIssue  `json:"issues"`
-	SecurityInsights []securityInsight   `json:"security_insights"`
-	DetectedPatterns []string           `json:"detected_patterns"`
+	Summary          string            `json:"summary"`
+	SystemHealth     string            `json:"system_health"` // HEALTHY | DEGRADED | CRITICAL
+	Issues           []diagnosticIssue `json:"issues"`
+	SecurityInsights []securityInsight `json:"security_insights"`
+	DetectedPatterns []string          `json:"detected_patterns"`
 }
 
 type diagnosticIssue struct {
-	ID           string         `json:"id"`
-	Type         string         `json:"type"`     // RUNTIME_ERROR | CONFIG_ERROR | NETWORK_TIMEOUT | DATABASE_FAILURE | RESOURCE_LIMIT | UNKNOWN
-	Severity     string         `json:"severity"` // LOW | MEDIUM | CRITICAL
-	Component    string         `json:"component"`
-	RootCause    string         `json:"root_cause"`
-	SuggestedFix suggestedFix   `json:"suggested_fix"`
+	ID           string       `json:"id"`
+	Type         string       `json:"type"`     // RUNTIME_ERROR | CONFIG_ERROR | NETWORK_TIMEOUT | DATABASE_FAILURE | RESOURCE_LIMIT | UNKNOWN
+	Severity     string       `json:"severity"` // LOW | MEDIUM | CRITICAL
+	Component    string       `json:"component"`
+	RootCause    string       `json:"root_cause"`
+	SuggestedFix suggestedFix `json:"suggested_fix"`
 }
 
 type suggestedFix struct {

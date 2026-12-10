@@ -57,11 +57,11 @@ func (c *Client) post(ctx context.Context, path string, body any) error {
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	
+
 	c.mu.RLock()
 	token := c.token
 	c.mu.RUnlock()
-	
+
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

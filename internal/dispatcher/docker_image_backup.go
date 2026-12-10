@@ -124,4 +124,3 @@ func (c *DockerImageBackup) ExecuteWithOutput(ctx context.Context, payload map[s
 		S3:                 req.S3,
 	}, startTime)
 }
-

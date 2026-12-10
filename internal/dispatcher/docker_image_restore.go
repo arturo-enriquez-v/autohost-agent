@@ -98,4 +98,3 @@ func (c *DockerImageRestore) ExecuteWithOutput(ctx context.Context, payload map[
 	resBytes, _ := json.Marshal(result)
 	return string(resBytes), nil
 }
-
