@@ -25,7 +25,7 @@ Agente de monitorización y ejecución remota para Linux. Se conecta a la [autoh
 Descarga el binario, crea el usuario de sistema `autohost`, genera `/etc/autohost/config.yaml` y registra el servicio systemd:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-agent/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-agent/main/scripts/install.sh | bash
 ```
 
 El script pedirá de forma interactiva:
@@ -41,13 +41,13 @@ AUTOHOST_API_URL=https://mi-api.example.com \
 AUTOHOST_TOKEN=autohost-node_xxxx \
 AUTOHOST_NODE_ID=mi-servidor \
 AUTOHOST_TAGS="production,web" \
-bash <(curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-agent/main/scripts/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-agent/main/scripts/install.sh)
 ```
 
 ### Versión específica
 
 ```bash
-VERSION=v0.2.0 bash <(curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-agent/main/scripts/install.sh)
+VERSION=v0.2.0 bash <(curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-agent/main/scripts/install.sh)
 ```
 
 ### Verificar instalación
@@ -62,7 +62,7 @@ systemctl status autohost-agent
 ### Opción 2 — Compilar desde fuente
 
 ```bash
-git clone https://github.com/mazapanuwu13/autohost-agent.git
+git clone https://github.com/arturo-enriquez-v/autohost-agent.git
 cd autohost-agent
 make build
 ```

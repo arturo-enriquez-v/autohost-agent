@@ -486,8 +486,8 @@ func generateCloudInitISO(ctx context.Context, cfg *vmConfig) error {
 			sb.WriteString("runcmd:\n")
 			sb.WriteString("  - [ sh, -c, \"curl -fsSL https://get.docker.com | sh || true\" ]\n")
 			sb.WriteString(fmt.Sprintf("  - [ usermod, -aG, docker, %s ]\n", cfg.User))
-			sb.WriteString("  - [ sh, -c, \"curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-cli/main/scripts/install.sh | bash || true\" ]\n")
-			sb.WriteString("  - [ sh, -c, \"curl -fsSL https://raw.githubusercontent.com/mazapanuwu13/autohost-agent/main/scripts/install.sh | bash || true\" ]\n")
+			sb.WriteString("  - [ sh, -c, \"curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-cli/main/scripts/install.sh | bash || true\" ]\n")
+			sb.WriteString("  - [ sh, -c, \"curl -fsSL https://raw.githubusercontent.com/arturo-enriquez-v/autohost-agent/main/scripts/install.sh | bash || true\" ]\n")
 			sb.WriteString(fmt.Sprintf("  - [ autohost, enroll, link, --api, %s, --token, %s ]\n", apiURL, cfg.EnrollToken))
 			sb.WriteString("  - [ systemctl, restart, autohost-agent ]\n")
 		}
