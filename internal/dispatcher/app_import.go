@@ -155,7 +155,7 @@ func (c *AppImport) ExecuteWithOutput(ctx context.Context, payload map[string]an
 	}
 	appDirCreated = true
 	log.Printf("[app.import] extracting %s", appName)
-	if err := untarIntoMount(ctx, appDir, filepath.Join(workDir, "app.tar.gz")); err != nil {
+	if err := untarIntoMount(ctx, appDir, filepath.Join(workDir, "app.tar.gz"), agentOwner()); err != nil {
 		return "", err
 	}
 
@@ -191,7 +191,7 @@ func (c *AppImport) ExecuteWithOutput(ctx context.Context, payload map[string]an
 			return "", fmt.Errorf("create volume %s: %w", v.Name, err)
 		}
 		createdVolumes = append(createdVolumes, v.Name)
-		if err := untarIntoMount(ctx, v.Name, filepath.Join(workDir, volumeArchiveName(i))); err != nil {
+		if err := untarIntoMount(ctx, v.Name, filepath.Join(workDir, volumeArchiveName(i)), nil); err != nil {
 			return "", err
 		}
 	}

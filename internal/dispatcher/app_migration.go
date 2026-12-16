@@ -305,18 +305,36 @@ func tarFromMount(ctx context.Context, source, dst string) error {
 	return f.Close()
 }
 
+// fileOwner is a numeric user and group to give extracted files.
+type fileOwner struct {
+	UID, GID int
+}
+
+// agentOwner is the user the agent runs as: the files of an app directory must be its own to be read
+// and removed, and the same user may have another uid on each node.
+func agentOwner() *fileOwner {
+	return &fileOwner{UID: os.Getuid(), GID: os.Getgid()}
+}
+
 // untarIntoMount extracts src (tar.gz) into a host directory or Docker volume with a helper container that
-// only mounts the target, so the archive cannot write anywhere else on the host.
-func untarIntoMount(ctx context.Context, target, src string) error {
+// only mounts the target, so the archive cannot write anywhere else on the host. Files keep their numeric
+// owners (a volume's data belongs to the app's own users) unless owner is given: then everything extracted
+// is given to it, even when the extraction fails half way, so it can still be removed.
+func untarIntoMount(ctx context.Context, target, src string, owner *fileOwner) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 
-	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-i", "--network", "none",
-		"-v", target+":/target",
-		migrationHelperImage, "tar", "-xzf", "-", "--numeric-owner", "-C", "/target")
+	args := []string{"run", "--rm", "-i", "--network", "none", "-v", target + ":/target", migrationHelperImage}
+	if owner == nil {
+		args = append(args, "tar", "-xzf", "-", "--numeric-owner", "-C", "/target")
+	} else {
+		args = append(args, "sh", "-c", fmt.Sprintf(
+			"tar -xzf - -C /target; rc=$?; chown -hR %d:%d /target || rc=1; exit $rc", owner.UID, owner.GID))
+	}
+	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = f
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
