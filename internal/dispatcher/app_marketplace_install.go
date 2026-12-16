@@ -127,6 +127,11 @@ func validateEnvKeys(env map[string]string) error {
 		if k == "" {
 			return fmt.Errorf("empty environment variable key")
 		}
+		// The values go to the app's .env, where Compose also reads its own settings: COMPOSE_FILE, for one,
+		// would make it load a file the compose validation never saw.
+		if isReservedEnvKey(k) {
+			return fmt.Errorf("environment variable %q is reserved for Docker Compose", k)
+		}
 		for i, r := range k {
 			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-' {
 				return fmt.Errorf("invalid environment variable key %q: only alphanumeric, underscore and hyphen allowed", k)
