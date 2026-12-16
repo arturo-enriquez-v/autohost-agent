@@ -40,6 +40,9 @@ type appImportPayload struct {
 	MigrationID string `json:"migration_id"`
 	// SHA256 is the checksum app.export reported for the archive.
 	SHA256 string `json:"sha256"`
+	// ReplaceLeftoverData deletes the volumes a previous install of the app left on the node (the app
+	// itself gone) so the imported ones take their place.
+	ReplaceLeftoverData bool `json:"replace_leftover_data"`
 }
 
 type appImportResult struct {
@@ -48,8 +51,12 @@ type appImportResult struct {
 	DurationMS int64    `json:"duration_ms"`
 }
 
-// ErrAppAlreadyExists is returned when the app, its volumes or its containers already exist on the node.
+// ErrAppAlreadyExists is returned when the app or its containers already exist on the node.
 var ErrAppAlreadyExists = errors.New("the app already exists on this node")
+
+// ErrLeftoverData is returned when the app is not installed but volumes of a previous install of it are
+// still on the node. The panel matches this text to offer deleting them.
+var ErrLeftoverData = errors.New("data from a previous install of the app is still on this node")
 
 // Limits on a migration archive.
 const (
@@ -117,8 +124,13 @@ func (c *AppImport) ExecuteWithOutput(ctx context.Context, payload map[string]an
 	if err != nil {
 		return "", fmt.Errorf("docker client: %w", err)
 	}
-	if err := checkNoProjectLeftovers(ctx, cli, manifest); err != nil {
+	leftovers, err := findProjectLeftovers(ctx, cli, manifest)
+	if err != nil {
 		return "", err
+	}
+	if len(leftovers) > 0 && !req.ReplaceLeftoverData {
+		return "", fmt.Errorf("%w (volumes %s): delete it to import the app here", ErrLeftoverData,
+			strings.Join(leftovers, ", "))
 	}
 	if err := docker.ComposeAvailable(); err != nil {
 		return "", err
@@ -164,6 +176,14 @@ func (c *AppImport) ExecuteWithOutput(ctx context.Context, payload map[string]an
 	}
 	if err := checkManifestMatchesProject(manifest, project); err != nil {
 		return "", err
+	}
+
+	// Everything checked: the old data makes way for the imported one.
+	for _, name := range leftovers {
+		log.Printf("[app.import] %s: deleting volume %s left by a previous install", appName, name)
+		if err := cli.VolumeRemove(ctx, name, false); err != nil {
+			return "", fmt.Errorf("delete volume %s left by a previous install: %w", name, err)
+		}
 	}
 
 	for i, v := range manifest.Volumes {
@@ -367,24 +387,40 @@ func checkManifestMatchesProject(m *migrationManifest, p *composeProject) error 
 	return nil
 }
 
-// checkNoProjectLeftovers fails when a volume of the archive or a container of its compose project already
-// exists: Compose would reuse or replace them.
-func checkNoProjectLeftovers(ctx context.Context, cli *client.Client, m *migrationManifest) error {
-	for _, v := range m.Volumes {
-		_, err := cli.VolumeInspect(ctx, v.Name)
-		if err == nil {
-			return fmt.Errorf("%w: volume %s exists", ErrAppAlreadyExists, v.Name)
-		}
-		if !client.IsErrNotFound(err) {
-			return fmt.Errorf("inspect volume %s: %w", v.Name, err)
-		}
-	}
+// findProjectLeftovers fails when a container of the archive's compose project exists (the app is
+// installed), and returns the archive's volumes that already exist: Compose would reuse them. Each must
+// belong to the same compose project, left by a previous install of the app; a volume of that name from
+// anything else is never offered for deletion.
+func findProjectLeftovers(ctx context.Context, cli *client.Client, m *migrationManifest) ([]string, error) {
 	containers, err := listProjectContainers(ctx, cli, m.ProjectName)
 	if err != nil {
-		return fmt.Errorf("list containers: %w", err)
+		return nil, fmt.Errorf("list containers: %w", err)
 	}
 	if len(containers) > 0 {
-		return fmt.Errorf("%w: compose project %s has containers", ErrAppAlreadyExists, m.ProjectName)
+		return nil, fmt.Errorf("%w: compose project %s has containers", ErrAppAlreadyExists, m.ProjectName)
+	}
+	var leftovers []string
+	for _, v := range m.Volumes {
+		existing, err := cli.VolumeInspect(ctx, v.Name)
+		if client.IsErrNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("inspect volume %s: %w", v.Name, err)
+		}
+		if err := checkLeftoverVolume(existing.Labels, m.ProjectName); err != nil {
+			return nil, fmt.Errorf("volume %s: %w", v.Name, err)
+		}
+		leftovers = append(leftovers, v.Name)
+	}
+	return leftovers, nil
+}
+
+// checkLeftoverVolume accepts an existing volume as data of a previous install only when Compose created
+// it for the same project.
+func checkLeftoverVolume(labels map[string]string, project string) error {
+	if labels[composeProjectLabel] != project {
+		return errors.New("it exists and does not belong to this app: delete or rename it on the node")
 	}
 	return nil
 }

@@ -224,3 +224,14 @@ func TestImageDigestWarnings(t *testing.T) {
 		t.Fatalf("unexpected warnings %q", got)
 	}
 }
+
+func TestCheckLeftoverVolume(t *testing.T) {
+	if err := checkLeftoverVolume(map[string]string{composeProjectLabel: "homarr"}, "homarr"); err != nil {
+		t.Fatalf("volume of a previous install rejected: %v", err)
+	}
+	for _, labels := range []map[string]string{nil, {composeProjectLabel: "nextcloud"}} {
+		if err := checkLeftoverVolume(labels, "homarr"); err == nil {
+			t.Fatalf("volume with labels %v must not be taken as the app's data", labels)
+		}
+	}
+}
