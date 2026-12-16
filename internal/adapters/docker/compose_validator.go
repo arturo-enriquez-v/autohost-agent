@@ -6,6 +6,7 @@ package docker
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -30,6 +31,10 @@ var (
 
 	// ErrForbiddenVolume is returned when a volume mount targets sensitive host paths or escapes the app directory.
 	ErrForbiddenVolume = errors.New("security violation: volume mount targets a forbidden path or escapes app directory")
+
+	// ErrForbiddenInclude is returned when the compose pulls services from other files ('include', or
+	// 'extends' with a file): those files are not validated.
+	ErrForbiddenInclude = errors.New("security violation: 'include' and 'extends' from other files are forbidden")
 )
 
 // allowedCapabilities are the capabilities a service may add (without the CAP_ prefix): what homelab
@@ -78,6 +83,7 @@ type composeRoot struct {
 	Version  string                    `yaml:"version"`
 	Services map[string]composeService `yaml:"services"`
 	Volumes  map[string]any            `yaml:"volumes"`
+	Include  any                       `yaml:"include"`
 }
 
 // composeService represents a service block inside docker-compose.yml.
@@ -93,6 +99,7 @@ type composeService struct {
 	Devices     []any    `yaml:"devices"`
 	SecurityOpt []string `yaml:"security_opt"`
 	Volumes     []any    `yaml:"volumes"`
+	Extends     any      `yaml:"extends"`
 }
 
 // ValidateCompose parses the given compose YAML content and enforces security policies.
@@ -109,6 +116,9 @@ func ValidateCompose(composeContent string, appDir string) error {
 
 	if len(root.Services) == 0 {
 		return errors.New("compose file contains no services")
+	}
+	if root.Include != nil {
+		return ErrForbiddenInclude
 	}
 
 	// Validate each service in the compose file.
@@ -165,7 +175,14 @@ func validateService(svcName string, svc composeService, appDir string, topLevel
 		}
 	}
 
-	// 6. Check volumes
+	// 6. Check extends: a service of the same file is fine, one from another file is not validated.
+	if ext, ok := svc.Extends.(map[string]any); ok {
+		if _, hasFile := ext["file"]; hasFile {
+			return ErrForbiddenInclude
+		}
+	}
+
+	// 7. Check volumes
 	for _, vol := range svc.Volumes {
 		if err := validateVolume(vol, appDir, topLevelVolumes); err != nil {
 			return err
@@ -288,7 +305,45 @@ func validateVolume(vol any, appDir string, topLevelVolumes map[string]any) erro
 		if err != nil || strings.HasPrefix(rel, "..") || rel == ".." {
 			return fmt.Errorf("%w: bind path %q resolves to %q outside app directory %q", ErrForbiddenVolume, hostSource, targetAbsPath, cleanAppDir)
 		}
+
+		// Docker follows symlinks on the host: a symlink inside the app directory (an imported app brings
+		// its own files) must not lead the mount out of it.
+		realAppDir, err := resolveExistingPrefix(cleanAppDir)
+		if err != nil {
+			return fmt.Errorf("failed to resolve appDir: %w", err)
+		}
+		realTarget, err := resolveExistingPrefix(targetAbsPath)
+		if err != nil {
+			return fmt.Errorf("%w: cannot resolve bind path %q: %v", ErrForbiddenVolume, hostSource, err)
+		}
+		if rel, err := filepath.Rel(realAppDir, realTarget); err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+			return fmt.Errorf("%w: bind path %q follows a symlink outside app directory %q", ErrForbiddenVolume, hostSource, cleanAppDir)
+		}
 	}
 
 	return nil
+}
+
+// resolveExistingPrefix resolves the symlinks of the longest existing prefix of an absolute, clean path and
+// appends the part that does not exist yet (Docker creates it when mounting).
+func resolveExistingPrefix(path string) (string, error) {
+	existing, rest := path, ""
+	for {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			break
+		}
+		rest = filepath.Join(filepath.Base(existing), rest)
+		existing = parent
+	}
+	real, err := filepath.EvalSymlinks(existing)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(real, rest), nil
 }
