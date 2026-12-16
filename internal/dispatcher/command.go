@@ -157,6 +157,7 @@ func RegisterAll(r *Registry) {
 	r.Register("app.stop", &AppStop{})
 	r.Register("app.restart", &AppRestart{})
 	r.Register("app.remove", &AppRemove{})
+	r.Register("app.export", &AppExport{})
 	r.Register("docker.install", &DockerInstall{})
 	r.Register("script.exec", &ScriptExec{})
 	r.Register("marketplace.install", &MarketplaceInstall{})
