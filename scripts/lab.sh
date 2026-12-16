@@ -159,13 +159,14 @@ cmd_update() {
 	[[ -x "$AGENT_BIN" ]] || die "Build the agent first (make build)"
 	build_cli
 	local name
-	while read -r name; do
+	# The names come on fd 3: incus exec reads stdin and would swallow the rest of the list.
+	while read -r name <&3; do
 		info "Updating '$name'"
 		push_bin "$name" "$AGENT_BIN" /usr/local/bin/autohost-agent
 		push_bin "$name" "$CLI_BIN" /usr/local/bin/autohost
 		incus exec "$name" -- systemctl restart autohost-agent
 		ok "'$name' updated"
-	done < <(pick_instances --allow-all)
+	done 3< <(pick_instances --allow-all)
 }
 
 cmd_service() { # start|stop|restart|status|logs
