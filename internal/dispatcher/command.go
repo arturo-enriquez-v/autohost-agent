@@ -172,6 +172,8 @@ func RegisterAll(r *Registry) {
 	r.Register("db.switchover.promote", &DBSwitchoverPromote{})
 	r.Register("db.switchover.follow", &DBSwitchoverFollow{})
 	r.Register("db.switchover.restart", &DBSwitchoverRestart{})
+	r.Register("db.proxy.apply", &DBProxyApply{})
+	r.Register("db.proxy.remove", &DBProxyRemove{})
 	r.Register("docker.install", &DockerInstall{})
 	r.Register("script.exec", &ScriptExec{})
 	r.Register("marketplace.install", &MarketplaceInstall{})

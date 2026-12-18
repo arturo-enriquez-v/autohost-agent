@@ -681,6 +681,9 @@ type dbStatusResult struct {
 	InRecovery        bool    `json:"in_recovery,omitempty"`
 	ReceiverStatus    string  `json:"receiver_status,omitempty"`
 	LastReplaySeconds float64 `json:"last_replay_age_seconds,omitempty"`
+	// Proxy side: where the group's proxy on this node forwards ("" when it has no target).
+	ProxyTarget string `json:"proxy_target,omitempty"`
+	ProxyPaused bool   `json:"proxy_paused,omitempty"`
 }
 
 func (c *DBReplicationStatus) Execute(ctx context.Context, payload map[string]any) error {
@@ -711,6 +714,12 @@ func (c *DBReplicationStatus) ExecuteWithOutput(ctx context.Context, payload map
 	cli, err := docker.GetClient()
 	if err != nil {
 		return "", fmt.Errorf("docker client: %w", err)
+	}
+	if req.Role == "proxy" {
+		// The proxy is found by its group; container is not used.
+		proxyStatus(ctx, cli, req.GroupID, &res)
+		out, _ := json.Marshal(res)
+		return string(out), nil
 	}
 	info, err := cli.ContainerInspect(ctx, req.Container)
 	if err != nil || info.State == nil || !info.State.Running {
@@ -767,7 +776,7 @@ func (c *DBReplicationStatus) ExecuteWithOutput(ctx context.Context, payload map
 		res.ReceiverStatus = row[1]
 		fmt.Sscan(row[2], &res.LastReplaySeconds)
 	default:
-		return "", fmt.Errorf("role must be primary or replica")
+		return "", fmt.Errorf("role must be primary, replica or proxy")
 	}
 	out, _ := json.Marshal(res)
 	return string(out), nil
