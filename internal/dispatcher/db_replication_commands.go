@@ -881,6 +881,7 @@ func checkFollowsGroup(ctx context.Context, container, user, groupID string) err
 
 // promoteStandby makes a standby read-write. A copy of a synchronous primary carries its
 // synchronous_standby_names, and would wait on every commit for a replica it does not have: that is reset.
+// So is the connection to the old primary, password included, which a primary does not use.
 func promoteStandby(ctx context.Context, container, user, groupID string) error {
 	out, err := runPsql(ctx, container, user, "SELECT pg_promote(true, 60);")
 	if err != nil {
@@ -891,6 +892,10 @@ func promoteStandby(ctx context.Context, container, user, groupID string) error 
 	}
 	if err := resetSyncIfGroup(ctx, container, user, groupID); err != nil {
 		log.Printf("[db.replica.promote] %s: promoted, but %v", groupID, err)
+	}
+	if _, err := runPsql(ctx, container, user,
+		"ALTER SYSTEM RESET primary_conninfo;\nALTER SYSTEM RESET primary_slot_name;\nSELECT pg_reload_conf();"); err != nil {
+		log.Printf("[db.replica.promote] %s: promoted, but could not remove the old primary's connection: %v", groupID, err)
 	}
 	return nil
 }
