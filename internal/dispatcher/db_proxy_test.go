@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func goodProxyPayload() dbProxyPayload {
@@ -100,5 +101,31 @@ func TestProxyJobsRejectBadParams(t *testing.T) {
 		if err == nil || !(strings.Contains(err.Error(), "group_id") || strings.Contains(err.Error(), "alias")) {
 			t.Errorf("%s: err %v", name, err)
 		}
+	}
+}
+
+func TestLockProxyOnePerGroup(t *testing.T) {
+	unlock := lockProxy("g1")
+	// Another group is not held up.
+	done := make(chan struct{})
+	go func() { lockProxy("g2")(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("a different group waited")
+	}
+	// The same group waits for the first apply.
+	got := make(chan struct{})
+	go func() { lockProxy("g1")(); close(got) }()
+	select {
+	case <-got:
+		t.Fatal("two applies of the same group ran together")
+	case <-time.After(50 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case <-got:
+	case <-time.After(time.Second):
+		t.Fatal("the second apply never ran")
 	}
 }

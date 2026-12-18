@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"autohost-agent/internal/adapters/docker"
 	"autohost-agent/internal/platform/paths"
@@ -35,6 +36,26 @@ const (
 	// dbProxyPausedTarget stands for "no target": the server is disabled and refuses connections.
 	dbProxyPausedTarget = "127.0.0.1:1"
 )
+
+// proxyLocks runs one apply or remove at a time per group: jobs that queued up while the node was busy
+// arrive together, and two of them would race to create the same container.
+var proxyLocks = struct {
+	sync.Mutex
+	m map[string]*sync.Mutex
+}{m: map[string]*sync.Mutex{}}
+
+// lockProxy takes the lock of a group's proxy and returns its unlock.
+func lockProxy(groupID string) func() {
+	proxyLocks.Lock()
+	l, ok := proxyLocks.m[groupID]
+	if !ok {
+		l = &sync.Mutex{}
+		proxyLocks.m[groupID] = l
+	}
+	proxyLocks.Unlock()
+	l.Lock()
+	return l.Unlock
+}
 
 // proxyContainerName is the proxy of a group on a node.
 func proxyContainerName(groupID string) string {
@@ -210,6 +231,7 @@ func (c *DBProxyApply) ExecuteWithOutput(ctx context.Context, payload map[string
 	if err := validateProxyPayload(&req); err != nil {
 		return "", err
 	}
+	defer lockProxy(req.GroupID)()
 	cli, err := docker.GetClient()
 	if err != nil {
 		return "", fmt.Errorf("docker client: %w", err)
@@ -393,6 +415,7 @@ func (c *DBProxyRemove) ExecuteWithOutput(ctx context.Context, payload map[strin
 	if err := validateGroupID(req.GroupID); err != nil {
 		return "", err
 	}
+	defer lockProxy(req.GroupID)()
 	cli, err := docker.GetClient()
 	if err != nil {
 		return "", fmt.Errorf("docker client: %w", err)
