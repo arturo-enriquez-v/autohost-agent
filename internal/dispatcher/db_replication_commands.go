@@ -847,33 +847,42 @@ func (c *DBReplicaPromote) ExecuteWithOutput(ctx context.Context, payload map[st
 	if err := validateGroupID(req.GroupID); err != nil {
 		return "", err
 	}
-	if err := checkGroupContainer(ctx, req.Container, req.GroupID, "replica"); err != nil {
+	user := pgAdminUser(getPgContainerEnv(ctx, req.Container))
+	if err := checkFollowsGroup(ctx, req.Container, user, req.GroupID); err != nil {
 		return "", err
 	}
-	user := pgAdminUser(getPgContainerEnv(ctx, req.Container))
-	out, err := runPsql(ctx, req.Container, user, "SELECT pg_promote(true, 60);")
-	if err != nil {
-		return "", fmt.Errorf("promote: %w", err)
-	}
-	if out != "t" {
-		return "", fmt.Errorf("the replica did not finish promoting within 60 seconds")
+	if err := promoteStandby(ctx, req.Container, user, req.GroupID); err != nil {
+		return "", err
 	}
 	return `{"promoted":true}`, nil
 }
 
-// checkGroupContainer makes sure a container is the group's replica or relay before acting on it, so a
-// job cannot promote or delete another database.
-func checkGroupContainer(ctx context.Context, name, groupID, role string) error {
-	cli, err := docker.GetClient()
+// checkFollowsGroup makes sure a container is a standby replicating through the group's slot before
+// acting on it, so a job cannot promote another database. After a switchover the group's replica is the
+// user's own container, without the group's labels: what marks it is what it follows.
+func checkFollowsGroup(ctx context.Context, container, user, groupID string) error {
+	row, err := psqlRow(ctx, container, user, "SELECT pg_is_in_recovery(), current_setting('primary_slot_name');")
 	if err != nil {
-		return fmt.Errorf("docker client: %w", err)
+		return fmt.Errorf("container %s: %w", container, err)
 	}
-	info, err := cli.ContainerInspect(ctx, name)
+	if len(row) != 2 || row[0] != "t" || row[1] != replicationSlot(groupID) {
+		return fmt.Errorf("container %s is not this group's replica", container)
+	}
+	return nil
+}
+
+// promoteStandby makes a standby read-write. A copy of a synchronous primary carries its
+// synchronous_standby_names, and would wait on every commit for a replica it does not have: that is reset.
+func promoteStandby(ctx context.Context, container, user, groupID string) error {
+	out, err := runPsql(ctx, container, user, "SELECT pg_promote(true, 60);")
 	if err != nil {
-		return fmt.Errorf("container %s not found", name)
+		return fmt.Errorf("promote: %w", err)
 	}
-	if info.Config == nil || info.Config.Labels[dbReplicaGroupLabel] != groupID || info.Config.Labels[dbReplicaRoleLabel] != role {
-		return fmt.Errorf("container %s is not this group's %s", name, role)
+	if out != "t" {
+		return fmt.Errorf("the replica did not finish promoting within 60 seconds")
+	}
+	if err := resetSyncIfGroup(ctx, container, user, groupID); err != nil {
+		log.Printf("[db.replica.promote] %s: promoted, but %v", groupID, err)
 	}
 	return nil
 }
