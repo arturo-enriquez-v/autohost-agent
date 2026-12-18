@@ -57,6 +57,12 @@ func replicaVolumeName(groupID string) string {
 	return "autohost-dbreplica-" + groupID
 }
 
+// replicaNetworkName is the network of a group's replica: after a switchover the replica is the primary,
+// and a relay can only reach a container on a user-defined network.
+func replicaNetworkName(groupID string) string {
+	return "autohost-dbnet-" + groupID
+}
+
 // relayContainerName is the relay of a group on the primary's node.
 func relayContainerName(groupID string) string {
 	return "autohost-dbrelay-" + groupID

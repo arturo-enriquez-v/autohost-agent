@@ -22,6 +22,7 @@ import (
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
+	dockernetwork "github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 )
 
@@ -506,7 +507,7 @@ func (c *DBReplicaCreate) ExecuteWithOutput(ctx context.Context, payload map[str
 	if err != nil {
 		return "", fmt.Errorf("docker client: %w", err)
 	}
-	volume := replicaVolumeName(req.GroupID)
+	volume, network := replicaVolumeName(req.GroupID), replicaNetworkName(req.GroupID)
 	if _, err := cli.ContainerInspect(ctx, req.Container); err == nil {
 		return "", fmt.Errorf("container %s already exists on this node", req.Container)
 	}
@@ -521,6 +522,7 @@ func (c *DBReplicaCreate) ExecuteWithOutput(ctx context.Context, payload map[str
 			log.Printf("[db.replica.create] %s failed, removing what was created: %v", req.GroupID, err)
 			_ = exec.Command("docker", "rm", "-f", req.Container).Run()
 			_ = exec.Command("docker", "volume", "rm", "-f", volume).Run()
+			_ = exec.Command("docker", "network", "rm", network).Run()
 		}
 	}()
 
@@ -532,6 +534,12 @@ func (c *DBReplicaCreate) ExecuteWithOutput(ctx context.Context, payload map[str
 		return "", fmt.Errorf("create volume: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	mount := volume + ":" + req.DataMount
+	if _, err := cli.NetworkInspect(ctx, network, dockernetwork.InspectOptions{}); err != nil {
+		if out, err := exec.CommandContext(ctx, "docker", "network", "create",
+			"--label", dbReplicaGroupLabel+"="+req.GroupID, network).CombinedOutput(); err != nil {
+			return "", fmt.Errorf("create network: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+	}
 
 	// The data directory must belong to the image's postgres user with mode 0700.
 	if out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", "-v", mount,
@@ -553,7 +561,7 @@ func (c *DBReplicaCreate) ExecuteWithOutput(ctx context.Context, payload map[str
 	}
 
 	runArgs := []string{"run", "-d", "--name", req.Container, "--restart", "unless-stopped",
-		"-v", mount, "-e", "PGDATA=" + req.PGData, "-e", "POSTGRES_USER=" + req.AdminUser,
+		"--network", network, "-v", mount, "-e", "PGDATA=" + req.PGData, "-e", "POSTGRES_USER=" + req.AdminUser,
 		"--label", dbReplicaGroupLabel + "=" + req.GroupID, "--label", dbReplicaRoleLabel + "=replica"}
 	if req.PublishIP != "" {
 		runArgs = append(runArgs, "-p", req.PublishIP+"::"+pgContainerPort)
@@ -1015,6 +1023,24 @@ func resetSyncIfGroup(ctx context.Context, container, user, groupID string) erro
 	return nil
 }
 
+// removeGroupNetwork deletes the replica's network, if it is the group's.
+func removeGroupNetwork(ctx context.Context, cli *client.Client, groupID string) error {
+	name := replicaNetworkName(groupID)
+	n, err := cli.NetworkInspect(ctx, name, dockernetwork.InspectOptions{})
+	switch {
+	case client.IsErrNotFound(err):
+		return nil
+	case err != nil:
+		return fmt.Errorf("inspect network: %w", err)
+	case n.Labels[dbReplicaGroupLabel] != groupID:
+		return fmt.Errorf("network %s does not belong to this group", name)
+	}
+	if err := cli.NetworkRemove(ctx, name); err != nil {
+		return fmt.Errorf("remove network: %w", err)
+	}
+	return nil
+}
+
 // ─── db.replica.remove ───────────────────────────────────────────────────────
 
 // DBReplicaRemove deletes a group's replica container and, if asked, its volume. Only containers and
@@ -1055,6 +1081,9 @@ func (c *DBReplicaRemove) ExecuteWithOutput(ctx context.Context, payload map[str
 		if err := cli.ContainerRemove(ctx, ctr.ID, container.RemoveOptions{Force: true}); err != nil {
 			errs = append(errs, fmt.Errorf("remove container: %w", err))
 		}
+	}
+	if err := removeGroupNetwork(ctx, cli, req.GroupID); err != nil {
+		errs = append(errs, err)
 	}
 	if req.DeleteVolume {
 		name := replicaVolumeName(req.GroupID)
