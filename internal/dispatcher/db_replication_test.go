@@ -4,6 +4,7 @@
 package dispatcher
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/sha256"
@@ -162,6 +163,30 @@ func TestCheckReplicablePrimary(t *testing.T) {
 		mutate(&d)
 		if checkReplicablePrimary(&d, true, "autohost_x") == nil {
 			t.Fatalf("%s accepted", name)
+		}
+	}
+}
+
+func TestReplicationStatusRejectsBadRelayParams(t *testing.T) {
+	// Checked before anything touches Docker: these end up in a docker run -p argument.
+	cmd := &DBReplicationStatus{}
+	base := map[string]any{"container": "pg", "group_id": "0b5c1a52-6a3f-4c37-9a0a-1f2e3d4c5b6a", "role": "primary"}
+	for name, extra := range map[string]map[string]any{
+		"port without address": {"relay_port": "32768"},
+		"address without port": {"relay_listen_ip": "100.64.0.1"},
+		"not an address":       {"relay_listen_ip": "0.0.0.0:1", "relay_port": "32768"},
+		"port with a range":    {"relay_listen_ip": "100.64.0.1", "relay_port": "1-65535"},
+		"port as an option":    {"relay_listen_ip": "100.64.0.1", "relay_port": "--privileged"},
+	} {
+		payload := map[string]any{}
+		for k, v := range base {
+			payload[k] = v
+		}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		if _, err := cmd.ExecuteWithOutput(context.Background(), payload); err == nil || !strings.Contains(err.Error(), "relay") {
+			t.Errorf("%s: err %v, want a relay validation error", name, err)
 		}
 	}
 }

@@ -319,7 +319,7 @@ func (c *DBReplicationPrepare) ExecuteWithOutput(ctx context.Context, payload ma
 	if port := reachablePort(db.PublishedPorts, req.ListenIP); port != "" {
 		res.Port = port
 	} else {
-		relayIP, relayPort, err := startRelay(ctx, db, req.GroupID, req.ListenIP)
+		relayIP, relayPort, err := startRelay(ctx, db, req.GroupID, req.ListenIP, "")
 		if err != nil {
 			return "", err
 		}
@@ -398,7 +398,8 @@ func reachablePort(ports []dbPublishedPort, listenIP string) string {
 
 // startRelay publishes the primary on the node's VPN address through a socat container on the primary's
 // network, and returns the relay's address on that network (what pg_hba.conf sees) and its host port.
-func startRelay(ctx context.Context, db *dbInspectResult, groupID, listenIP string) (string, string, error) {
+// hostPort is the port to publish on; empty picks a free one.
+func startRelay(ctx context.Context, db *dbInspectResult, groupID, listenIP, hostPort string) (string, string, error) {
 	network := ""
 	for _, n := range db.Networks {
 		if n != "bridge" && n != "host" && n != "none" {
@@ -414,7 +415,7 @@ func startRelay(ctx context.Context, db *dbInspectResult, groupID, listenIP stri
 	out, err := exec.CommandContext(ctx, "docker", "run", "-d", "--name", name,
 		"--restart", "unless-stopped", "--network", network,
 		"--label", dbReplicaGroupLabel+"="+groupID, "--label", dbReplicaRoleLabel+"=relay",
-		"-p", listenIP+"::"+pgContainerPort,
+		"-p", listenIP+":"+hostPort+":"+pgContainerPort,
 		dbRelayImage, "TCP-LISTEN:"+pgContainerPort+",fork,reuseaddr", "TCP:"+db.Container+":"+pgContainerPort,
 	).CombinedOutput()
 	if err != nil {
@@ -650,12 +651,17 @@ type dbStatusPayload struct {
 	Container string `json:"container"`
 	GroupID   string `json:"group_id"`
 	Role      string `json:"role"`
+	// RelayListenIP and RelayPort are where the group's relay publishes the primary, when it has one: a relay
+	// that is gone is created again there, so the replica finds it at the same address.
+	RelayListenIP string `json:"relay_listen_ip,omitempty"`
+	RelayPort     string `json:"relay_port,omitempty"`
 }
 
 type dbStatusResult struct {
 	Role    string `json:"role"`
 	Running bool   `json:"running"`
-	// Primary side.
+	// Primary side. RelayRestored says the relay was missing or stopped and was brought back.
+	RelayRestored     bool    `json:"relay_restored,omitempty"`
 	ReplicaConnected  bool    `json:"replica_connected,omitempty"`
 	ReplicaState      string  `json:"replica_state,omitempty"`
 	SyncState         string  `json:"sync_state,omitempty"`
@@ -685,6 +691,14 @@ func (c *DBReplicationStatus) ExecuteWithOutput(ctx context.Context, payload map
 	if err := validateGroupID(req.GroupID); err != nil {
 		return "", err
 	}
+	if req.RelayListenIP != "" || req.RelayPort != "" {
+		if err := validateVPNAddress("relay_listen_ip", req.RelayListenIP); err != nil {
+			return "", err
+		}
+		if !safePort(req.RelayPort) {
+			return "", fmt.Errorf("invalid relay_port")
+		}
+	}
 	res := dbStatusResult{Role: req.Role}
 	cli, err := docker.GetClient()
 	if err != nil {
@@ -701,6 +715,13 @@ func (c *DBReplicationStatus) ExecuteWithOutput(ctx context.Context, payload map
 
 	switch req.Role {
 	case "primary":
+		if req.RelayPort != "" {
+			restored, err := ensureRelay(ctx, cli, req.Container, req.GroupID, req.RelayListenIP, req.RelayPort)
+			if err != nil {
+				log.Printf("[db.replication.status] %s: relay: %v", req.GroupID, err)
+			}
+			res.RelayRestored = restored
+		}
 		if err := syncRelayHBA(ctx, cli, req.Container, user, req.GroupID); err != nil {
 			log.Printf("[db.replication.status] %s: %v", req.GroupID, err)
 		}
@@ -742,6 +763,34 @@ func (c *DBReplicationStatus) ExecuteWithOutput(ctx context.Context, payload map
 	}
 	out, _ := json.Marshal(res)
 	return string(out), nil
+}
+
+// ensureRelay brings back the group's relay when it was removed or stopped, on the same address and port,
+// and reports whether it had to.
+func ensureRelay(ctx context.Context, cli *client.Client, container, groupID, listenIP, port string) (bool, error) {
+	name := relayContainerName(groupID)
+	relay, err := cli.ContainerInspect(ctx, name)
+	switch {
+	case err == nil && relay.State != nil && relay.State.Running:
+		return false, nil
+	case err == nil:
+		if out, err := exec.CommandContext(ctx, "docker", "start", name).CombinedOutput(); err != nil {
+			return false, fmt.Errorf("start relay: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		log.Printf("[db.replication.status] %s: relay was stopped, started it again", groupID)
+		return true, nil
+	case !client.IsErrNotFound(err):
+		return false, fmt.Errorf("inspect relay: %w", err)
+	}
+	db, err := inspectPostgres(ctx, container)
+	if err != nil {
+		return false, err
+	}
+	if _, _, err := startRelay(ctx, db, groupID, listenIP, port); err != nil {
+		return false, err
+	}
+	log.Printf("[db.replication.status] %s: relay was gone, created it again on %s:%s", groupID, listenIP, port)
+	return true, nil
 }
 
 // syncRelayHBA points the group's pg_hba.conf rule at the relay's current address: Docker may give the
