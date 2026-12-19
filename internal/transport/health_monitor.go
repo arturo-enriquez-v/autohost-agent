@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	pb "autohost-agent/internal/transport/nodepb"
 	"autohost-agent/internal/security"
 	"autohost-agent/internal/services/autoheal"
+	pb "autohost-agent/internal/transport/nodepb"
 )
 
 // healthCheckConfig mirrors the proto payload for local use.
@@ -35,16 +35,34 @@ type healthCheckConfig struct {
 	Enabled            bool
 	AutoHealConfig     string
 	AutoHealState      string
+	// ConsecutiveFailures is the count the API last stored. It is used only when the agent has no count of
+	// its own for the monitor (after the agent restarts).
+	ConsecutiveFailures int
 }
 
-// healthMonitor manages all active health check loops for a single agent session.
+// healthMonitor manages all active health check loops of the agent.
 type healthMonitor struct {
 	mu      sync.Mutex
 	cancels map[string]context.CancelFunc // monitorID -> cancel
+	// failures keeps each monitor's consecutive failures across loop restarts (an edit, a toggle or a
+	// reconnect), so a service that is still down does not go back to "degraded" and alert again.
+	failures map[string]int
 }
 
 func newHealthMonitor() *healthMonitor {
-	return &healthMonitor{cancels: make(map[string]context.CancelFunc)}
+	return &healthMonitor{
+		cancels:  make(map[string]context.CancelFunc),
+		failures: make(map[string]int),
+	}
+}
+
+// recordFailures saves a loop's failure count unless the loop was already replaced or stopped.
+func (hm *healthMonitor) recordFailures(loopCtx context.Context, monitorID string, n int) {
+	hm.mu.Lock()
+	defer hm.mu.Unlock()
+	if loopCtx.Err() == nil {
+		hm.failures[monitorID] = n
+	}
 }
 
 // upsert starts or restarts the health check loop for the given config.
@@ -59,12 +77,17 @@ func (hm *healthMonitor) upsert(ctx context.Context, cfg healthCheckConfig, resu
 
 	if !cfg.Enabled {
 		delete(hm.cancels, cfg.MonitorID)
+		delete(hm.failures, cfg.MonitorID)
 		log.Printf("🔍 health-check %s (%s): disabled", cfg.ServiceName, cfg.MonitorID)
 		return
 	}
 
 	loopCtx, cancel := context.WithCancel(ctx)
 	hm.cancels[cfg.MonitorID] = cancel
+	initialFailures, ok := hm.failures[cfg.MonitorID]
+	if !ok {
+		initialFailures = max(cfg.ConsecutiveFailures, 0)
+	}
 
 	interval := time.Duration(cfg.IntervalSeconds) * time.Second
 	if interval <= 0 {
@@ -95,73 +118,96 @@ func (hm *healthMonitor) upsert(ctx context.Context, cfg healthCheckConfig, resu
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
-		consecutiveFailures := 0
+		consecutiveFailures := initialFailures
 
+		// runOnce runs the check, applies auto-heal and sends the result. It returns false when the loop
+		// was stopped meanwhile.
+		runOnce := func() bool {
+			status, latencyMs, msg := runCheck(loopCtx, cfg)
+			isHealthy := (status == "up")
+			if isHealthy {
+				consecutiveFailures = 0
+			} else {
+				consecutiveFailures++
+			}
+			hm.recordFailures(loopCtx, cfg.MonitorID, consecutiveFailures)
+
+			var autoHealStateJSON string
+			if autoHealCfg.Enabled {
+				if autoHealCfg.ConsecutiveFailuresThreshold <= 0 {
+					if cfg.FailureThreshold > 0 {
+						autoHealCfg.ConsecutiveFailuresThreshold = cfg.FailureThreshold
+					} else {
+						autoHealCfg.ConsecutiveFailuresThreshold = 3
+					}
+				}
+
+				callbacks := &autoheal.AutoHealCallbacks{
+					OnLog: func(message string, level string) {
+						log.Printf("🩺 %s", message)
+					},
+					OnStatusChange: func(serviceName string, previousStatus, newStatus autoheal.ServiceStatus) {
+						log.Printf("🩺 [autoheal] %s: status changed from %s to %s", serviceName, previousStatus, newStatus)
+					},
+					OnCriticalFailure: func(serviceName string, state *autoheal.ServiceHealthState, err error) {
+						log.Printf("🚨 [autoheal] %s: critical failure: %v", serviceName, err)
+					},
+				}
+
+				if err := autoheal.HandleServiceCheck(loopCtx, autoHealCfg, autoHealState, isHealthy, autoHealTarget(autoHealCfg, cfg), nil, callbacks); err != nil {
+					log.Printf("🩺 [autoheal] error executing check for %s: %v", cfg.ServiceName, err)
+				}
+
+				if bytes, err := json.Marshal(autoHealState); err == nil {
+					autoHealStateJSON = string(bytes)
+				}
+			}
+
+			payload := &pb.NodeMessage{
+				Payload: &pb.NodeMessage_HealthResult{
+					HealthResult: &pb.HealthCheckResultPayload{
+						MonitorId:           cfg.MonitorID,
+						Status:              status,
+						LatencyMs:           int32(latencyMs),
+						Message:             msg,
+						ConsecutiveFailures: int32(consecutiveFailures),
+						AutoHealState:       autoHealStateJSON,
+					},
+				},
+			}
+			select {
+			case results <- payload:
+				return true
+			case <-loopCtx.Done():
+				return false
+			}
+		}
+
+		// Check right away, so a new or edited monitor (or "check now") shows a result without waiting for
+		// the first interval.
+		if !runOnce() {
+			return
+		}
 		for {
 			select {
 			case <-loopCtx.Done():
 				log.Printf("🔍 health-check %s (%s): stopped", cfg.ServiceName, cfg.MonitorID)
 				return
 			case <-ticker.C:
-				status, latencyMs, msg := runCheck(loopCtx, cfg)
-				isHealthy := (status == "up")
-				if isHealthy {
-					consecutiveFailures = 0
-				} else {
-					consecutiveFailures++
-				}
-
-				var autoHealStateJSON string
-				if autoHealCfg.Enabled {
-					if autoHealCfg.ConsecutiveFailuresThreshold <= 0 {
-						if cfg.FailureThreshold > 0 {
-							autoHealCfg.ConsecutiveFailuresThreshold = cfg.FailureThreshold
-						} else {
-							autoHealCfg.ConsecutiveFailuresThreshold = 3
-						}
-					}
-
-					callbacks := &autoheal.AutoHealCallbacks{
-						OnLog: func(message string, level string) {
-							log.Printf("🩺 %s", message)
-						},
-						OnStatusChange: func(serviceName string, previousStatus, newStatus autoheal.ServiceStatus) {
-							log.Printf("🩺 [autoheal] %s: status changed from %s to %s", serviceName, previousStatus, newStatus)
-						},
-						OnCriticalFailure: func(serviceName string, state *autoheal.ServiceHealthState, err error) {
-							log.Printf("🚨 [autoheal] %s: critical failure: %v", serviceName, err)
-						},
-					}
-
-					if err := autoheal.HandleServiceCheck(loopCtx, autoHealCfg, autoHealState, isHealthy, cfg.ServiceName, nil, callbacks); err != nil {
-						log.Printf("🩺 [autoheal] error executing check for %s: %v", cfg.ServiceName, err)
-					}
-
-					if bytes, err := json.Marshal(autoHealState); err == nil {
-						autoHealStateJSON = string(bytes)
-					}
-				}
-
-				payload := &pb.NodeMessage{
-					Payload: &pb.NodeMessage_HealthResult{
-						HealthResult: &pb.HealthCheckResultPayload{
-							MonitorId:           cfg.MonitorID,
-							Status:              status,
-							LatencyMs:           int32(latencyMs),
-							Message:             msg,
-							ConsecutiveFailures: int32(consecutiveFailures),
-							AutoHealState:       autoHealStateJSON,
-						},
-					},
-				}
-				select {
-				case results <- payload:
-				case <-loopCtx.Done():
+				if !runOnce() {
 					return
 				}
 			}
 		}
 	}()
+}
+
+// autoHealTarget is the container auto-heal acts on: the configured one, or the monitor's service name.
+func autoHealTarget(ah autoheal.AutoHealConfig, cfg healthCheckConfig) string {
+	if c := strings.TrimSpace(ah.Container); c != "" {
+		return c
+	}
+	return cfg.ServiceName
 }
 
 // remove stops the health check loop for the given monitor ID.
@@ -172,9 +218,11 @@ func (hm *healthMonitor) remove(monitorID string) {
 		cancel()
 		delete(hm.cancels, monitorID)
 	}
+	delete(hm.failures, monitorID)
 }
 
-// stopAll stops all running health check loops.
+// stopAll stops all running health check loops. Failure counts are kept: the server sends the monitors
+// again when the agent reconnects.
 func (hm *healthMonitor) stopAll() {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()

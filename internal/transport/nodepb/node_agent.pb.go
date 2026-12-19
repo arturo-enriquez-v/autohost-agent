@@ -4,6 +4,17 @@
 // 	protoc        v3.21.12
 // source: proto/node_agent/v1/node_agent.proto
 
+// Protocol between the AutoHost API (server) and the node agent (client).
+//
+// The agent dials the API and authenticates every RPC with its node token in the
+// "authorization" metadata ("Bearer autohost-node_...") and, when mTLS is configured, with its
+// client certificate (CN = node ID). The node is always taken from those credentials, never from a
+// message field. See api/grpc.md for the connection lifecycle and the message flows.
+//
+// Compatibility: agents and API servers of different versions talk to each other. Never renumber or
+// reuse a field, add new fields instead of changing the meaning of existing ones, and make every new
+// field optional for the receiver (the zero value must mean "not set").
+
 package nodepb
 
 import (
@@ -21,13 +32,14 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Kind of command, mirrored by the API's job `command_type`.
 type CommandType int32
 
 const (
-	CommandType_COMMAND_TYPE_DEFAULT     CommandType = 0
-	CommandType_COMMAND_TYPE_CUSTOM      CommandType = 1
-	CommandType_COMMAND_TYPE_INSTALL_APP CommandType = 2
-	CommandType_COMMAND_TYPE_SWARM       CommandType = 3
+	CommandType_COMMAND_TYPE_DEFAULT     CommandType = 0 // Built-in command of the agent (see its dispatcher registry).
+	CommandType_COMMAND_TYPE_CUSTOM      CommandType = 1 // A `.sh` script in the node's custom commands directory.
+	CommandType_COMMAND_TYPE_INSTALL_APP CommandType = 2 // Marketplace install; `params` carries the compose file and settings.
+	CommandType_COMMAND_TYPE_SWARM       CommandType = 3 // Docker Swarm operation for clusters.
 )
 
 // Enum value maps for CommandType.
@@ -73,53 +85,7 @@ func (CommandType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{0}
 }
 
-// ProfileType selects what the agent should sample.
-type ProfileType int32
-
-const (
-	ProfileType_PROFILE_TYPE_HEAP ProfileType = 0 // Heap / memory allocation snapshot (instantaneous)
-	ProfileType_PROFILE_TYPE_CPU  ProfileType = 1 // CPU sampling for duration_seconds
-)
-
-// Enum value maps for ProfileType.
-var (
-	ProfileType_name = map[int32]string{
-		0: "PROFILE_TYPE_HEAP",
-		1: "PROFILE_TYPE_CPU",
-	}
-	ProfileType_value = map[string]int32{
-		"PROFILE_TYPE_HEAP": 0,
-		"PROFILE_TYPE_CPU":  1,
-	}
-)
-
-func (x ProfileType) Enum() *ProfileType {
-	p := new(ProfileType)
-	*p = x
-	return p
-}
-
-func (x ProfileType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ProfileType) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_node_agent_v1_node_agent_proto_enumTypes[1].Descriptor()
-}
-
-func (ProfileType) Type() protoreflect.EnumType {
-	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[1]
-}
-
-func (x ProfileType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ProfileType.Descriptor instead.
-func (ProfileType) EnumDescriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{1}
-}
-
+// Final state of a job. The agent only reports COMPLETED or FAILED; RUNNING is never sent.
 type JobStatus int32
 
 const (
@@ -153,11 +119,11 @@ func (x JobStatus) String() string {
 }
 
 func (JobStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_node_agent_v1_node_agent_proto_enumTypes[2].Descriptor()
+	return file_proto_node_agent_v1_node_agent_proto_enumTypes[1].Descriptor()
 }
 
 func (JobStatus) Type() protoreflect.EnumType {
-	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[2]
+	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[1]
 }
 
 func (x JobStatus) Number() protoreflect.EnumNumber {
@@ -166,16 +132,76 @@ func (x JobStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use JobStatus.Descriptor instead.
 func (JobStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{1}
+}
+
+type FileOpType int32
+
+const (
+	FileOpType_FILE_OP_LIST          FileOpType = 0 // List the entries of `path`.
+	FileOpType_FILE_OP_MKDIR         FileOpType = 1 // Create the directory `path`.
+	FileOpType_FILE_OP_DELETE        FileOpType = 2 // Delete the file or directory `path`.
+	FileOpType_FILE_OP_PUSH_TO_URL   FileOpType = 3 // Upload the file `path` with an HTTP POST to transfer_url.
+	FileOpType_FILE_OP_PULL_FROM_URL FileOpType = 4 // Download transfer_url with an HTTP GET into `path`.
+	FileOpType_FILE_OP_RENAME        FileOpType = 5 // Rename or move `path` to dest_path.
+)
+
+// Enum value maps for FileOpType.
+var (
+	FileOpType_name = map[int32]string{
+		0: "FILE_OP_LIST",
+		1: "FILE_OP_MKDIR",
+		2: "FILE_OP_DELETE",
+		3: "FILE_OP_PUSH_TO_URL",
+		4: "FILE_OP_PULL_FROM_URL",
+		5: "FILE_OP_RENAME",
+	}
+	FileOpType_value = map[string]int32{
+		"FILE_OP_LIST":          0,
+		"FILE_OP_MKDIR":         1,
+		"FILE_OP_DELETE":        2,
+		"FILE_OP_PUSH_TO_URL":   3,
+		"FILE_OP_PULL_FROM_URL": 4,
+		"FILE_OP_RENAME":        5,
+	}
+)
+
+func (x FileOpType) Enum() *FileOpType {
+	p := new(FileOpType)
+	*p = x
+	return p
+}
+
+func (x FileOpType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileOpType) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_node_agent_v1_node_agent_proto_enumTypes[2].Descriptor()
+}
+
+func (FileOpType) Type() protoreflect.EnumType {
+	return &file_proto_node_agent_v1_node_agent_proto_enumTypes[2]
+}
+
+func (x FileOpType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileOpType.Descriptor instead.
+func (FileOpType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{2}
 }
 
+// One command the agent can run. The agent streams one per command on every (re)connection,
+// before opening Connect; the API upserts them by (node, name).
 type RegisterCommandRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // validated against the auth token server-side
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // Ignored: the node comes from the credentials.
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                   // Command name, e.g. "docker.install" or a custom script name.
 	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	Type          CommandType            `protobuf:"varint,4,opt,name=type,proto3,enum=node_agent.v1.CommandType" json:"type,omitempty"`
-	ScriptPath    string                 `protobuf:"bytes,5,opt,name=script_path,json=scriptPath,proto3" json:"script_path,omitempty"` // only set for COMMAND_TYPE_CUSTOM
+	ScriptPath    string                 `protobuf:"bytes,5,opt,name=script_path,json=scriptPath,proto3" json:"script_path,omitempty"` // Only for COMMAND_TYPE_CUSTOM: absolute path of the script on the node.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -245,9 +271,10 @@ func (x *RegisterCommandRequest) GetScriptPath() string {
 	return ""
 }
 
+// Sent once, after the agent closes the RegisterCommands stream.
 type RegisterCommandsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Registered    int32                  `protobuf:"varint,1,opt,name=registered,proto3" json:"registered,omitempty"` // total commands upserted in this batch
+	Registered    int32                  `protobuf:"varint,1,opt,name=registered,proto3" json:"registered,omitempty"` // Commands upserted in this batch (failed ones are skipped and logged).
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -289,6 +316,7 @@ func (x *RegisterCommandsResponse) GetRegistered() int32 {
 	return 0
 }
 
+// Everything the agent sends on the Connect stream. Exactly one payload is set.
 type NodeMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Payload:
@@ -298,11 +326,13 @@ type NodeMessage struct {
 	//	*NodeMessage_LogEntry
 	//	*NodeMessage_Metric
 	//	*NodeMessage_HealthResult
-	//	*NodeMessage_ProfileData
 	//	*NodeMessage_ContainerList
 	//	*NodeMessage_LogDiagnostic
 	//	*NodeMessage_NetworkStats
 	//	*NodeMessage_HypervisorInfo
+	//	*NodeMessage_TerminalOutput
+	//	*NodeMessage_TerminalClosed
+	//	*NodeMessage_FileOpResponse
 	Payload       isNodeMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -390,15 +420,6 @@ func (x *NodeMessage) GetHealthResult() *HealthCheckResultPayload {
 	return nil
 }
 
-func (x *NodeMessage) GetProfileData() *ProfileDataPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*NodeMessage_ProfileData); ok {
-			return x.ProfileData
-		}
-	}
-	return nil
-}
-
 func (x *NodeMessage) GetContainerList() *ContainerListPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*NodeMessage_ContainerList); ok {
@@ -435,48 +456,83 @@ func (x *NodeMessage) GetHypervisorInfo() *HypervisorInfoPayload {
 	return nil
 }
 
+func (x *NodeMessage) GetTerminalOutput() *TerminalOutputPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*NodeMessage_TerminalOutput); ok {
+			return x.TerminalOutput
+		}
+	}
+	return nil
+}
+
+func (x *NodeMessage) GetTerminalClosed() *TerminalClosedPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*NodeMessage_TerminalClosed); ok {
+			return x.TerminalClosed
+		}
+	}
+	return nil
+}
+
+func (x *NodeMessage) GetFileOpResponse() *FileOperationResponsePayload {
+	if x != nil {
+		if x, ok := x.Payload.(*NodeMessage_FileOpResponse); ok {
+			return x.FileOpResponse
+		}
+	}
+	return nil
+}
+
 type isNodeMessage_Payload interface {
 	isNodeMessage_Payload()
 }
 
 type NodeMessage_JobResult struct {
-	JobResult *JobResultPayload `protobuf:"bytes,1,opt,name=job_result,json=jobResult,proto3,oneof"`
+	JobResult *JobResultPayload `protobuf:"bytes,1,opt,name=job_result,json=jobResult,proto3,oneof"` // Result of an ExecuteJobPayload.
 }
 
 type NodeMessage_Heartbeat struct {
-	Heartbeat *HeartbeatPayload `protobuf:"bytes,2,opt,name=heartbeat,proto3,oneof"`
+	Heartbeat *HeartbeatPayload `protobuf:"bytes,2,opt,name=heartbeat,proto3,oneof"` // Every 30 s.
 }
 
 type NodeMessage_LogEntry struct {
-	LogEntry *LogEntryPayload `protobuf:"bytes,3,opt,name=log_entry,json=logEntry,proto3,oneof"`
+	LogEntry *LogEntryPayload `protobuf:"bytes,3,opt,name=log_entry,json=logEntry,proto3,oneof"` // One per journald line while a log stream is active.
 }
 
 type NodeMessage_Metric struct {
-	Metric *MetricPayload `protobuf:"bytes,4,opt,name=metric,proto3,oneof"`
+	Metric *MetricPayload `protobuf:"bytes,4,opt,name=metric,proto3,oneof"` // Every 5 s.
 }
 
 type NodeMessage_HealthResult struct {
-	HealthResult *HealthCheckResultPayload `protobuf:"bytes,5,opt,name=health_result,json=healthResult,proto3,oneof"`
-}
-
-type NodeMessage_ProfileData struct {
-	ProfileData *ProfileDataPayload `protobuf:"bytes,6,opt,name=profile_data,json=profileData,proto3,oneof"`
+	HealthResult *HealthCheckResultPayload `protobuf:"bytes,5,opt,name=health_result,json=healthResult,proto3,oneof"` // After each health check run.
 }
 
 type NodeMessage_ContainerList struct {
-	ContainerList *ContainerListPayload `protobuf:"bytes,7,opt,name=container_list,json=containerList,proto3,oneof"`
+	ContainerList *ContainerListPayload `protobuf:"bytes,7,opt,name=container_list,json=containerList,proto3,oneof"` // While a container stream is active.
 }
 
 type NodeMessage_LogDiagnostic struct {
-	LogDiagnostic *LogDiagnosticPayload `protobuf:"bytes,8,opt,name=log_diagnostic,json=logDiagnostic,proto3,oneof"`
+	LogDiagnostic *LogDiagnosticPayload `protobuf:"bytes,8,opt,name=log_diagnostic,json=logDiagnostic,proto3,oneof"` // Result of a CollectLogsPayload.
 }
 
 type NodeMessage_NetworkStats struct {
-	NetworkStats *NetworkStatsPayload `protobuf:"bytes,9,opt,name=network_stats,json=networkStats,proto3,oneof"`
+	NetworkStats *NetworkStatsPayload `protobuf:"bytes,9,opt,name=network_stats,json=networkStats,proto3,oneof"` // Result of a RequestNetworkStatsPayload.
 }
 
 type NodeMessage_HypervisorInfo struct {
-	HypervisorInfo *HypervisorInfoPayload `protobuf:"bytes,10,opt,name=hypervisor_info,json=hypervisorInfo,proto3,oneof"`
+	HypervisorInfo *HypervisorInfoPayload `protobuf:"bytes,10,opt,name=hypervisor_info,json=hypervisorInfo,proto3,oneof"` // Once per session, only on KVM hosts.
+}
+
+type NodeMessage_TerminalOutput struct {
+	TerminalOutput *TerminalOutputPayload `protobuf:"bytes,11,opt,name=terminal_output,json=terminalOutput,proto3,oneof"` // PTY output of a terminal session.
+}
+
+type NodeMessage_TerminalClosed struct {
+	TerminalClosed *TerminalClosedPayload `protobuf:"bytes,12,opt,name=terminal_closed,json=terminalClosed,proto3,oneof"` // A terminal session ended.
+}
+
+type NodeMessage_FileOpResponse struct {
+	FileOpResponse *FileOperationResponsePayload `protobuf:"bytes,13,opt,name=file_op_response,json=fileOpResponse,proto3,oneof"` // Result of a FileOperationRequestPayload.
 }
 
 func (*NodeMessage_JobResult) isNodeMessage_Payload() {}
@@ -489,8 +545,6 @@ func (*NodeMessage_Metric) isNodeMessage_Payload() {}
 
 func (*NodeMessage_HealthResult) isNodeMessage_Payload() {}
 
-func (*NodeMessage_ProfileData) isNodeMessage_Payload() {}
-
 func (*NodeMessage_ContainerList) isNodeMessage_Payload() {}
 
 func (*NodeMessage_LogDiagnostic) isNodeMessage_Payload() {}
@@ -499,19 +553,300 @@ func (*NodeMessage_NetworkStats) isNodeMessage_Payload() {}
 
 func (*NodeMessage_HypervisorInfo) isNodeMessage_Payload() {}
 
-// Reports whether the node can host virtual machines (KVM + libvirt) and how
-// many resources it has available for them. Sent once per Connect session.
+func (*NodeMessage_TerminalOutput) isNodeMessage_Payload() {}
+
+func (*NodeMessage_TerminalClosed) isNodeMessage_Payload() {}
+
+func (*NodeMessage_FileOpResponse) isNodeMessage_Payload() {}
+
+// Everything the API sends on the Connect stream. Exactly one payload is set.
+type ServerMessage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Payload:
+	//
+	//	*ServerMessage_ExecuteJob
+	//	*ServerMessage_StreamLogs
+	//	*ServerMessage_StopLogs
+	//	*ServerMessage_ConfigureHealthCheck
+	//	*ServerMessage_StopHealthCheck
+	//	*ServerMessage_StreamContainers
+	//	*ServerMessage_StopContainers
+	//	*ServerMessage_CollectLogs
+	//	*ServerMessage_RequestNetworkStats
+	//	*ServerMessage_StartTerminal
+	//	*ServerMessage_TerminalInput
+	//	*ServerMessage_TerminalResize
+	//	*ServerMessage_CloseTerminal
+	//	*ServerMessage_FileOpRequest
+	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServerMessage) Reset() {
+	*x = ServerMessage{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerMessage) ProtoMessage() {}
+
+func (x *ServerMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
+func (*ServerMessage) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ServerMessage) GetPayload() isServerMessage_Payload {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetExecuteJob() *ExecuteJobPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_ExecuteJob); ok {
+			return x.ExecuteJob
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStreamLogs() *StreamLogsPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StreamLogs); ok {
+			return x.StreamLogs
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStopLogs() *StopLogsPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StopLogs); ok {
+			return x.StopLogs
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetConfigureHealthCheck() *ConfigureHealthCheckPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_ConfigureHealthCheck); ok {
+			return x.ConfigureHealthCheck
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStopHealthCheck() *StopHealthCheckPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StopHealthCheck); ok {
+			return x.StopHealthCheck
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStreamContainers() *StreamContainersPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StreamContainers); ok {
+			return x.StreamContainers
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStopContainers() *StopContainersPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StopContainers); ok {
+			return x.StopContainers
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetCollectLogs() *CollectLogsPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_CollectLogs); ok {
+			return x.CollectLogs
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetRequestNetworkStats() *RequestNetworkStatsPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_RequestNetworkStats); ok {
+			return x.RequestNetworkStats
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetStartTerminal() *StartTerminalPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_StartTerminal); ok {
+			return x.StartTerminal
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetTerminalInput() *TerminalInputPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_TerminalInput); ok {
+			return x.TerminalInput
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetTerminalResize() *TerminalResizePayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_TerminalResize); ok {
+			return x.TerminalResize
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetCloseTerminal() *CloseTerminalPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_CloseTerminal); ok {
+			return x.CloseTerminal
+		}
+	}
+	return nil
+}
+
+func (x *ServerMessage) GetFileOpRequest() *FileOperationRequestPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_FileOpRequest); ok {
+			return x.FileOpRequest
+		}
+	}
+	return nil
+}
+
+type isServerMessage_Payload interface {
+	isServerMessage_Payload()
+}
+
+type ServerMessage_ExecuteJob struct {
+	ExecuteJob *ExecuteJobPayload `protobuf:"bytes,1,opt,name=execute_job,json=executeJob,proto3,oneof"` // Run a job; answered with JobResultPayload.
+}
+
+type ServerMessage_StreamLogs struct {
+	StreamLogs *StreamLogsPayload `protobuf:"bytes,2,opt,name=stream_logs,json=streamLogs,proto3,oneof"` // Start following journald.
+}
+
+type ServerMessage_StopLogs struct {
+	StopLogs *StopLogsPayload `protobuf:"bytes,3,opt,name=stop_logs,json=stopLogs,proto3,oneof"` // Stop following journald.
+}
+
+type ServerMessage_ConfigureHealthCheck struct {
+	ConfigureHealthCheck *ConfigureHealthCheckPayload `protobuf:"bytes,4,opt,name=configure_health_check,json=configureHealthCheck,proto3,oneof"` // Create or update a health check.
+}
+
+type ServerMessage_StopHealthCheck struct {
+	StopHealthCheck *StopHealthCheckPayload `protobuf:"bytes,5,opt,name=stop_health_check,json=stopHealthCheck,proto3,oneof"` // Remove a health check.
+}
+
+type ServerMessage_StreamContainers struct {
+	StreamContainers *StreamContainersPayload `protobuf:"bytes,7,opt,name=stream_containers,json=streamContainers,proto3,oneof"` // Start reporting containers.
+}
+
+type ServerMessage_StopContainers struct {
+	StopContainers *StopContainersPayload `protobuf:"bytes,8,opt,name=stop_containers,json=stopContainers,proto3,oneof"` // Stop reporting containers.
+}
+
+type ServerMessage_CollectLogs struct {
+	CollectLogs *CollectLogsPayload `protobuf:"bytes,9,opt,name=collect_logs,json=collectLogs,proto3,oneof"` // Collect logs for a diagnostic.
+}
+
+type ServerMessage_RequestNetworkStats struct {
+	RequestNetworkStats *RequestNetworkStatsPayload `protobuf:"bytes,10,opt,name=request_network_stats,json=requestNetworkStats,proto3,oneof"` // Ask for a network snapshot now.
+}
+
+type ServerMessage_StartTerminal struct {
+	StartTerminal *StartTerminalPayload `protobuf:"bytes,11,opt,name=start_terminal,json=startTerminal,proto3,oneof"` // Open a PTY session.
+}
+
+type ServerMessage_TerminalInput struct {
+	TerminalInput *TerminalInputPayload `protobuf:"bytes,12,opt,name=terminal_input,json=terminalInput,proto3,oneof"` // Keystrokes for a PTY session.
+}
+
+type ServerMessage_TerminalResize struct {
+	TerminalResize *TerminalResizePayload `protobuf:"bytes,13,opt,name=terminal_resize,json=terminalResize,proto3,oneof"` // Resize a PTY session.
+}
+
+type ServerMessage_CloseTerminal struct {
+	CloseTerminal *CloseTerminalPayload `protobuf:"bytes,14,opt,name=close_terminal,json=closeTerminal,proto3,oneof"` // Close a PTY session.
+}
+
+type ServerMessage_FileOpRequest struct {
+	FileOpRequest *FileOperationRequestPayload `protobuf:"bytes,15,opt,name=file_op_request,json=fileOpRequest,proto3,oneof"` // File operation in the shared folder.
+}
+
+func (*ServerMessage_ExecuteJob) isServerMessage_Payload() {}
+
+func (*ServerMessage_StreamLogs) isServerMessage_Payload() {}
+
+func (*ServerMessage_StopLogs) isServerMessage_Payload() {}
+
+func (*ServerMessage_ConfigureHealthCheck) isServerMessage_Payload() {}
+
+func (*ServerMessage_StopHealthCheck) isServerMessage_Payload() {}
+
+func (*ServerMessage_StreamContainers) isServerMessage_Payload() {}
+
+func (*ServerMessage_StopContainers) isServerMessage_Payload() {}
+
+func (*ServerMessage_CollectLogs) isServerMessage_Payload() {}
+
+func (*ServerMessage_RequestNetworkStats) isServerMessage_Payload() {}
+
+func (*ServerMessage_StartTerminal) isServerMessage_Payload() {}
+
+func (*ServerMessage_TerminalInput) isServerMessage_Payload() {}
+
+func (*ServerMessage_TerminalResize) isServerMessage_Payload() {}
+
+func (*ServerMessage_CloseTerminal) isServerMessage_Payload() {}
+
+func (*ServerMessage_FileOpRequest) isServerMessage_Payload() {}
+
+// Whether the node can host virtual machines (KVM + libvirt) and its capacity for them. Sent once per
+// Connect session, and only when KVM and libvirt are usable; other nodes never send it.
 type HypervisorInfoPayload struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
-	Capable               bool                   `protobuf:"varint,1,opt,name=capable,proto3" json:"capable,omitempty"`                                           // true when KVM and libvirt are both usable
-	KvmAvailable          bool                   `protobuf:"varint,2,opt,name=kvm_available,json=kvmAvailable,proto3" json:"kvm_available,omitempty"`             // /dev/kvm is present
-	LibvirtAvailable      bool                   `protobuf:"varint,3,opt,name=libvirt_available,json=libvirtAvailable,proto3" json:"libvirt_available,omitempty"` // virsh can reach qemu:///system
+	Capable               bool                   `protobuf:"varint,1,opt,name=capable,proto3" json:"capable,omitempty"`                                           // True when KVM and libvirt are both usable.
+	KvmAvailable          bool                   `protobuf:"varint,2,opt,name=kvm_available,json=kvmAvailable,proto3" json:"kvm_available,omitempty"`             // /dev/kvm is present.
+	LibvirtAvailable      bool                   `protobuf:"varint,3,opt,name=libvirt_available,json=libvirtAvailable,proto3" json:"libvirt_available,omitempty"` // virsh can reach qemu:///system.
 	LibvirtVersion        string                 `protobuf:"bytes,4,opt,name=libvirt_version,json=libvirtVersion,proto3" json:"libvirt_version,omitempty"`
-	Reason                string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`                                                   // human-readable cause when capable == false
-	NetworkName           string                 `protobuf:"bytes,6,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`                      // libvirt network used for guests (e.g. "default")
-	CpuCores              uint32                 `protobuf:"varint,7,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`                              // host logical cores
-	RamTotalBytes         uint64                 `protobuf:"varint,8,opt,name=ram_total_bytes,json=ramTotalBytes,proto3" json:"ram_total_bytes,omitempty"`             // host RAM
-	StorageTotalBytes     uint64                 `protobuf:"varint,9,opt,name=storage_total_bytes,json=storageTotalBytes,proto3" json:"storage_total_bytes,omitempty"` // size of the VM storage pool filesystem
+	Reason                string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`                                                   // Human-readable cause when capable is false.
+	NetworkName           string                 `protobuf:"bytes,6,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`                      // libvirt network used for guests, e.g. "default".
+	CpuCores              uint32                 `protobuf:"varint,7,opt,name=cpu_cores,json=cpuCores,proto3" json:"cpu_cores,omitempty"`                              // Host logical cores.
+	RamTotalBytes         uint64                 `protobuf:"varint,8,opt,name=ram_total_bytes,json=ramTotalBytes,proto3" json:"ram_total_bytes,omitempty"`             // Host RAM.
+	StorageTotalBytes     uint64                 `protobuf:"varint,9,opt,name=storage_total_bytes,json=storageTotalBytes,proto3" json:"storage_total_bytes,omitempty"` // Size of the filesystem holding the VM storage pool.
 	StorageAvailableBytes uint64                 `protobuf:"varint,10,opt,name=storage_available_bytes,json=storageAvailableBytes,proto3" json:"storage_available_bytes,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
@@ -519,7 +854,7 @@ type HypervisorInfoPayload struct {
 
 func (x *HypervisorInfoPayload) Reset() {
 	*x = HypervisorInfoPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[3]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +866,7 @@ func (x *HypervisorInfoPayload) String() string {
 func (*HypervisorInfoPayload) ProtoMessage() {}
 
 func (x *HypervisorInfoPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[3]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +879,7 @@ func (x *HypervisorInfoPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HypervisorInfoPayload.ProtoReflect.Descriptor instead.
 func (*HypervisorInfoPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{3}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *HypervisorInfoPayload) GetCapable() bool {
@@ -617,26 +952,74 @@ func (x *HypervisorInfoPayload) GetStorageAvailableBytes() uint64 {
 	return 0
 }
 
+// Liveness signal, every 30 s. Updates the node's last_seen_at and its online flag.
+type HeartbeatPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // Informational only: the node comes from the credentials.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HeartbeatPayload) Reset() {
+	*x = HeartbeatPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HeartbeatPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HeartbeatPayload) ProtoMessage() {}
+
+func (x *HeartbeatPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HeartbeatPayload.ProtoReflect.Descriptor instead.
+func (*HeartbeatPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *HeartbeatPayload) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+// System metrics, every 5 s (the first one right after connecting). Every sample goes to live
+// subscribers (GET /v1/node-metrics/{nodeId}/live); the API stores at most one every 15 s and checks
+// the node's alert thresholds on those.
 type MetricPayload struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
-	CpuUsagePercent    float32                `protobuf:"fixed32,1,opt,name=cpu_usage_percent,json=cpuUsagePercent,proto3" json:"cpu_usage_percent,omitempty"`
+	CpuUsagePercent    float32                `protobuf:"fixed32,1,opt,name=cpu_usage_percent,json=cpuUsagePercent,proto3" json:"cpu_usage_percent,omitempty"` // 0-100.
 	RamTotalBytes      uint64                 `protobuf:"varint,2,opt,name=ram_total_bytes,json=ramTotalBytes,proto3" json:"ram_total_bytes,omitempty"`
 	RamUsedBytes       uint64                 `protobuf:"varint,3,opt,name=ram_used_bytes,json=ramUsedBytes,proto3" json:"ram_used_bytes,omitempty"`
 	RamAvailableBytes  uint64                 `protobuf:"varint,4,opt,name=ram_available_bytes,json=ramAvailableBytes,proto3" json:"ram_available_bytes,omitempty"`
-	RamUsagePercent    float32                `protobuf:"fixed32,5,opt,name=ram_usage_percent,json=ramUsagePercent,proto3" json:"ram_usage_percent,omitempty"`
-	DiskTotalBytes     uint64                 `protobuf:"varint,6,opt,name=disk_total_bytes,json=diskTotalBytes,proto3" json:"disk_total_bytes,omitempty"`
+	RamUsagePercent    float32                `protobuf:"fixed32,5,opt,name=ram_usage_percent,json=ramUsagePercent,proto3" json:"ram_usage_percent,omitempty"` // 0-100.
+	DiskTotalBytes     uint64                 `protobuf:"varint,6,opt,name=disk_total_bytes,json=diskTotalBytes,proto3" json:"disk_total_bytes,omitempty"`     // Root filesystem.
 	DiskUsedBytes      uint64                 `protobuf:"varint,7,opt,name=disk_used_bytes,json=diskUsedBytes,proto3" json:"disk_used_bytes,omitempty"`
 	DiskAvailableBytes uint64                 `protobuf:"varint,8,opt,name=disk_available_bytes,json=diskAvailableBytes,proto3" json:"disk_available_bytes,omitempty"`
-	DiskUsagePercent   float32                `protobuf:"fixed32,9,opt,name=disk_usage_percent,json=diskUsagePercent,proto3" json:"disk_usage_percent,omitempty"`
+	DiskUsagePercent   float32                `protobuf:"fixed32,9,opt,name=disk_usage_percent,json=diskUsagePercent,proto3" json:"disk_usage_percent,omitempty"` // 0-100.
 	UptimeSeconds      int64                  `protobuf:"varint,10,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
-	CpuTempCelsius     float32                `protobuf:"fixed32,11,opt,name=cpu_temp_celsius,json=cpuTempCelsius,proto3" json:"cpu_temp_celsius,omitempty"`
+	CpuTempCelsius     float32                `protobuf:"fixed32,11,opt,name=cpu_temp_celsius,json=cpuTempCelsius,proto3" json:"cpu_temp_celsius,omitempty"` // 0 when the node has no temperature sensor.
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
 
 func (x *MetricPayload) Reset() {
 	*x = MetricPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[4]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -648,7 +1031,7 @@ func (x *MetricPayload) String() string {
 func (*MetricPayload) ProtoMessage() {}
 
 func (x *MetricPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[4]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -661,7 +1044,7 @@ func (x *MetricPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricPayload.ProtoReflect.Descriptor instead.
 func (*MetricPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{4}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *MetricPayload) GetCpuUsagePercent() float32 {
@@ -741,341 +1124,22 @@ func (x *MetricPayload) GetCpuTempCelsius() float32 {
 	return 0
 }
 
-type ServerMessage struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Payload:
-	//
-	//	*ServerMessage_ExecuteJob
-	//	*ServerMessage_StreamLogs
-	//	*ServerMessage_StopLogs
-	//	*ServerMessage_ConfigureHealthCheck
-	//	*ServerMessage_StopHealthCheck
-	//	*ServerMessage_RequestProfile
-	//	*ServerMessage_StreamContainers
-	//	*ServerMessage_StopContainers
-	//	*ServerMessage_CollectLogs
-	//	*ServerMessage_RequestNetworkStats
-	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ServerMessage) Reset() {
-	*x = ServerMessage{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ServerMessage) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ServerMessage) ProtoMessage() {}
-
-func (x *ServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
-func (*ServerMessage) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *ServerMessage) GetPayload() isServerMessage_Payload {
-	if x != nil {
-		return x.Payload
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetExecuteJob() *ExecuteJobPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_ExecuteJob); ok {
-			return x.ExecuteJob
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetStreamLogs() *StreamLogsPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_StreamLogs); ok {
-			return x.StreamLogs
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetStopLogs() *StopLogsPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_StopLogs); ok {
-			return x.StopLogs
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetConfigureHealthCheck() *ConfigureHealthCheckPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_ConfigureHealthCheck); ok {
-			return x.ConfigureHealthCheck
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetStopHealthCheck() *StopHealthCheckPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_StopHealthCheck); ok {
-			return x.StopHealthCheck
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetRequestProfile() *RequestProfilePayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_RequestProfile); ok {
-			return x.RequestProfile
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetStreamContainers() *StreamContainersPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_StreamContainers); ok {
-			return x.StreamContainers
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetStopContainers() *StopContainersPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_StopContainers); ok {
-			return x.StopContainers
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetCollectLogs() *CollectLogsPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_CollectLogs); ok {
-			return x.CollectLogs
-		}
-	}
-	return nil
-}
-
-func (x *ServerMessage) GetRequestNetworkStats() *RequestNetworkStatsPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*ServerMessage_RequestNetworkStats); ok {
-			return x.RequestNetworkStats
-		}
-	}
-	return nil
-}
-
-type isServerMessage_Payload interface {
-	isServerMessage_Payload()
-}
-
-type ServerMessage_ExecuteJob struct {
-	ExecuteJob *ExecuteJobPayload `protobuf:"bytes,1,opt,name=execute_job,json=executeJob,proto3,oneof"`
-}
-
-type ServerMessage_StreamLogs struct {
-	StreamLogs *StreamLogsPayload `protobuf:"bytes,2,opt,name=stream_logs,json=streamLogs,proto3,oneof"`
-}
-
-type ServerMessage_StopLogs struct {
-	StopLogs *StopLogsPayload `protobuf:"bytes,3,opt,name=stop_logs,json=stopLogs,proto3,oneof"`
-}
-
-type ServerMessage_ConfigureHealthCheck struct {
-	ConfigureHealthCheck *ConfigureHealthCheckPayload `protobuf:"bytes,4,opt,name=configure_health_check,json=configureHealthCheck,proto3,oneof"`
-}
-
-type ServerMessage_StopHealthCheck struct {
-	StopHealthCheck *StopHealthCheckPayload `protobuf:"bytes,5,opt,name=stop_health_check,json=stopHealthCheck,proto3,oneof"`
-}
-
-type ServerMessage_RequestProfile struct {
-	RequestProfile *RequestProfilePayload `protobuf:"bytes,6,opt,name=request_profile,json=requestProfile,proto3,oneof"`
-}
-
-type ServerMessage_StreamContainers struct {
-	StreamContainers *StreamContainersPayload `protobuf:"bytes,7,opt,name=stream_containers,json=streamContainers,proto3,oneof"`
-}
-
-type ServerMessage_StopContainers struct {
-	StopContainers *StopContainersPayload `protobuf:"bytes,8,opt,name=stop_containers,json=stopContainers,proto3,oneof"`
-}
-
-type ServerMessage_CollectLogs struct {
-	CollectLogs *CollectLogsPayload `protobuf:"bytes,9,opt,name=collect_logs,json=collectLogs,proto3,oneof"`
-}
-
-type ServerMessage_RequestNetworkStats struct {
-	RequestNetworkStats *RequestNetworkStatsPayload `protobuf:"bytes,10,opt,name=request_network_stats,json=requestNetworkStats,proto3,oneof"`
-}
-
-func (*ServerMessage_ExecuteJob) isServerMessage_Payload() {}
-
-func (*ServerMessage_StreamLogs) isServerMessage_Payload() {}
-
-func (*ServerMessage_StopLogs) isServerMessage_Payload() {}
-
-func (*ServerMessage_ConfigureHealthCheck) isServerMessage_Payload() {}
-
-func (*ServerMessage_StopHealthCheck) isServerMessage_Payload() {}
-
-func (*ServerMessage_RequestProfile) isServerMessage_Payload() {}
-
-func (*ServerMessage_StreamContainers) isServerMessage_Payload() {}
-
-func (*ServerMessage_StopContainers) isServerMessage_Payload() {}
-
-func (*ServerMessage_CollectLogs) isServerMessage_Payload() {}
-
-func (*ServerMessage_RequestNetworkStats) isServerMessage_Payload() {}
-
-type JobResultPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	Status        JobStatus              `protobuf:"varint,2,opt,name=status,proto3,enum=node_agent.v1.JobStatus" json:"status,omitempty"`
-	Output        string                 `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *JobResultPayload) Reset() {
-	*x = JobResultPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *JobResultPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*JobResultPayload) ProtoMessage() {}
-
-func (x *JobResultPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use JobResultPayload.ProtoReflect.Descriptor instead.
-func (*JobResultPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *JobResultPayload) GetJobId() string {
-	if x != nil {
-		return x.JobId
-	}
-	return ""
-}
-
-func (x *JobResultPayload) GetStatus() JobStatus {
-	if x != nil {
-		return x.Status
-	}
-	return JobStatus_JOB_STATUS_RUNNING
-}
-
-func (x *JobResultPayload) GetOutput() string {
-	if x != nil {
-		return x.Output
-	}
-	return ""
-}
-
-func (x *JobResultPayload) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-type HeartbeatPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HeartbeatPayload) Reset() {
-	*x = HeartbeatPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HeartbeatPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HeartbeatPayload) ProtoMessage() {}
-
-func (x *HeartbeatPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HeartbeatPayload.ProtoReflect.Descriptor instead.
-func (*HeartbeatPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *HeartbeatPayload) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
+// Run a job. Sent when the job is created if the node is connected; if not, the job stays pending in
+// the API. On reconnection the API only re-sends pending COMMAND_TYPE_INSTALL_APP jobs. The agent skips
+// a job_id it already completed and answers COMPLETED again.
 type ExecuteJobPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
-	CommandName   string                 `protobuf:"bytes,2,opt,name=command_name,json=commandName,proto3" json:"command_name,omitempty"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`                   // API job ID (UUID); echoed in JobResultPayload.
+	CommandName   string                 `protobuf:"bytes,2,opt,name=command_name,json=commandName,proto3" json:"command_name,omitempty"` // Registered command, e.g. "caddy.upsert-route" or a custom script name.
 	CommandType   CommandType            `protobuf:"varint,3,opt,name=command_type,json=commandType,proto3,enum=node_agent.v1.CommandType" json:"command_type,omitempty"`
-	Params        string                 `protobuf:"bytes,4,opt,name=params,proto3" json:"params,omitempty"` // JSON-encoded parameters (e.g. for INSTALL_APP)
+	Params        string                 `protobuf:"bytes,4,opt,name=params,proto3" json:"params,omitempty"` // JSON object with the command's parameters; empty when it takes none.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExecuteJobPayload) Reset() {
 	*x = ExecuteJobPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[8]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1087,7 +1151,7 @@ func (x *ExecuteJobPayload) String() string {
 func (*ExecuteJobPayload) ProtoMessage() {}
 
 func (x *ExecuteJobPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[8]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1100,7 +1164,7 @@ func (x *ExecuteJobPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteJobPayload.ProtoReflect.Descriptor instead.
 func (*ExecuteJobPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{8}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExecuteJobPayload) GetJobId() string {
@@ -1131,11 +1195,82 @@ func (x *ExecuteJobPayload) GetParams() string {
 	return ""
 }
 
-// Sent by server to ask the agent to start streaming logs.
+// Final result of a job, sent once per ExecuteJobPayload.
+type JobResultPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`                    // From ExecuteJobPayload.
+	Status        JobStatus              `protobuf:"varint,2,opt,name=status,proto3,enum=node_agent.v1.JobStatus" json:"status,omitempty"` // COMPLETED or FAILED.
+	Output        string                 `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`                               // Command output (stdout/stderr), also on failure.
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`                                 // Error message when status is FAILED.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JobResultPayload) Reset() {
+	*x = JobResultPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JobResultPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JobResultPayload) ProtoMessage() {}
+
+func (x *JobResultPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JobResultPayload.ProtoReflect.Descriptor instead.
+func (*JobResultPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *JobResultPayload) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *JobResultPayload) GetStatus() JobStatus {
+	if x != nil {
+		return x.Status
+	}
+	return JobStatus_JOB_STATUS_RUNNING
+}
+
+func (x *JobResultPayload) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+func (x *JobResultPayload) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// Start following journald. Sent when the first user opens GET /v1/node-logs/{nodeId}/stream, and
+// again on reconnection while users are still subscribed. A new StreamLogsPayload replaces the
+// previous stream.
 type StreamLogsPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Unit          string                 `protobuf:"bytes,1,opt,name=unit,proto3" json:"unit,omitempty"`    // systemd unit name, e.g. "autohost-agent" or "" for all
-	Lines         int32                  `protobuf:"varint,2,opt,name=lines,proto3" json:"lines,omitempty"` // how many historical lines to tail first (0 = no history)
+	Unit          string                 `protobuf:"bytes,1,opt,name=unit,proto3" json:"unit,omitempty"`    // systemd unit, e.g. "autohost-agent", or "docker:<container>"; empty for all units.
+	Lines         int32                  `protobuf:"varint,2,opt,name=lines,proto3" json:"lines,omitempty"` // Past lines to send first (0 = only new lines).
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1184,7 +1319,7 @@ func (x *StreamLogsPayload) GetLines() int32 {
 	return 0
 }
 
-// Sent by server to ask the agent to stop streaming logs.
+// Stop following journald. Sent when the last subscriber leaves.
 type StopLogsPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1221,11 +1356,11 @@ func (*StopLogsPayload) Descriptor() ([]byte, []int) {
 	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{10}
 }
 
-// Sent by agent to the server, one per log line.
+// One journald line, while a log stream is active.
 type LogEntryPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TimestampUs   int64                  `protobuf:"varint,1,opt,name=timestamp_us,json=timestampUs,proto3" json:"timestamp_us,omitempty"` // Unix microseconds
-	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`                                   // source systemd unit
+	TimestampUs   int64                  `protobuf:"varint,1,opt,name=timestamp_us,json=timestampUs,proto3" json:"timestamp_us,omitempty"` // Unix time in microseconds.
+	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`                                   // Source systemd unit.
 	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1282,28 +1417,331 @@ func (x *LogEntryPayload) GetMessage() string {
 	return ""
 }
 
-// Sent by the server to configure or update a health check on the agent.
+// Start reporting containers. Sent when the first user opens GET /v1/node-containers/{nodeId}/stream,
+// and again on reconnection while users are still subscribed.
+type StreamContainersPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamContainersPayload) Reset() {
+	*x = StreamContainersPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamContainersPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamContainersPayload) ProtoMessage() {}
+
+func (x *StreamContainersPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamContainersPayload.ProtoReflect.Descriptor instead.
+func (*StreamContainersPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{12}
+}
+
+// Stop reporting containers. Sent when the last subscriber leaves.
+type StopContainersPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StopContainersPayload) Reset() {
+	*x = StopContainersPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopContainersPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopContainersPayload) ProtoMessage() {}
+
+func (x *StopContainersPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StopContainersPayload.ProtoReflect.Descriptor instead.
+func (*StopContainersPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{13}
+}
+
+// One Docker container within a ContainerListPayload.
+type ContainerInfo struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name    string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Image   string                 `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
+	State   string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                    // "running", "exited", "paused", "restarting"...
+	Status  string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                  // Human-readable, e.g. "Up 2 hours".
+	Cpu     string                 `protobuf:"bytes,6,opt,name=cpu,proto3" json:"cpu,omitempty"`                        // CPU usage, e.g. "0.12%". Only for running containers.
+	Mem     string                 `protobuf:"bytes,7,opt,name=mem,proto3" json:"mem,omitempty"`                        // Memory usage and limit, e.g. "12MiB / 1.9GiB". Only for running containers.
+	MemPerc string                 `protobuf:"bytes,8,opt,name=mem_perc,json=memPerc,proto3" json:"mem_perc,omitempty"` // Memory usage, e.g. "0.61%". Only for running containers.
+	// Ports published on the host, one per host port and protocol. Empty from older agents, which
+	// append them to status instead ("Up 2 hours [8080:80/tcp]").
+	Ports         []*ContainerPort `protobuf:"bytes,9,rep,name=ports,proto3" json:"ports,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerInfo) Reset() {
+	*x = ContainerInfo{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerInfo) ProtoMessage() {}
+
+func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
+func (*ContainerInfo) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ContainerInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetCpu() string {
+	if x != nil {
+		return x.Cpu
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetMem() string {
+	if x != nil {
+		return x.Mem
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetMemPerc() string {
+	if x != nil {
+		return x.MemPerc
+	}
+	return ""
+}
+
+func (x *ContainerInfo) GetPorts() []*ContainerPort {
+	if x != nil {
+		return x.Ports
+	}
+	return nil
+}
+
+// A container port published on the host.
+type ContainerPort struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicPort    uint32                 `protobuf:"varint,1,opt,name=public_port,json=publicPort,proto3" json:"public_port,omitempty"`    // Port on the host.
+	PrivatePort   uint32                 `protobuf:"varint,2,opt,name=private_port,json=privatePort,proto3" json:"private_port,omitempty"` // Port inside the container.
+	Protocol      string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`                           // "tcp", "udp" or "sctp".
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerPort) Reset() {
+	*x = ContainerPort{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerPort) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerPort) ProtoMessage() {}
+
+func (x *ContainerPort) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerPort.ProtoReflect.Descriptor instead.
+func (*ContainerPort) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ContainerPort) GetPublicPort() uint32 {
+	if x != nil {
+		return x.PublicPort
+	}
+	return 0
+}
+
+func (x *ContainerPort) GetPrivatePort() uint32 {
+	if x != nil {
+		return x.PrivatePort
+	}
+	return 0
+}
+
+func (x *ContainerPort) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+// Full snapshot of the node's containers, sent whenever it changes while a container stream is active.
+type ContainerListPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Containers    []*ContainerInfo       `protobuf:"bytes,1,rep,name=containers,proto3" json:"containers,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // Non-empty when Docker is unavailable.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerListPayload) Reset() {
+	*x = ContainerListPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerListPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerListPayload) ProtoMessage() {}
+
+func (x *ContainerListPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerListPayload.ProtoReflect.Descriptor instead.
+func (*ContainerListPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ContainerListPayload) GetContainers() []*ContainerInfo {
+	if x != nil {
+		return x.Containers
+	}
+	return nil
+}
+
+func (x *ContainerListPayload) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// Create or update a service monitor on the agent, keyed by monitor_id. Sent when a monitor is created
+// or changed (disabling it sends enabled = false), and for every enabled monitor on each reconnection
+// (the agent drops its checks when the stream ends).
 type ConfigureHealthCheckPayload struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	MonitorId          string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
-	ServiceName        string                 `protobuf:"bytes,2,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
-	CheckType          string                 `protobuf:"bytes,3,opt,name=check_type,json=checkType,proto3" json:"check_type,omitempty"` // "process" | "tcp" | "http"
-	HttpUrl            string                 `protobuf:"bytes,4,opt,name=http_url,json=httpUrl,proto3" json:"http_url,omitempty"`
-	HttpExpectedStatus int32                  `protobuf:"varint,5,opt,name=http_expected_status,json=httpExpectedStatus,proto3" json:"http_expected_status,omitempty"`
-	TcpHost            string                 `protobuf:"bytes,6,opt,name=tcp_host,json=tcpHost,proto3" json:"tcp_host,omitempty"`
-	TcpPort            int32                  `protobuf:"varint,7,opt,name=tcp_port,json=tcpPort,proto3" json:"tcp_port,omitempty"`
-	IntervalSeconds    int32                  `protobuf:"varint,8,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
-	FailureThreshold   int32                  `protobuf:"varint,9,opt,name=failure_threshold,json=failureThreshold,proto3" json:"failure_threshold,omitempty"`
-	Enabled            bool                   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	AutoHealConfig     string                 `protobuf:"bytes,11,opt,name=auto_heal_config,json=autoHealConfig,proto3" json:"auto_heal_config,omitempty"` // JSON string of AutoHealConfig
-	AutoHealState      string                 `protobuf:"bytes,12,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"`    // JSON string of ServiceHealthState
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	MonitorId           string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
+	ServiceName         string                 `protobuf:"bytes,2,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`                         // For "process": the Docker container to check.
+	CheckType           string                 `protobuf:"bytes,3,opt,name=check_type,json=checkType,proto3" json:"check_type,omitempty"`                               // "process" (the container is running), "tcp" or "http".
+	HttpUrl             string                 `protobuf:"bytes,4,opt,name=http_url,json=httpUrl,proto3" json:"http_url,omitempty"`                                     // For "http".
+	HttpExpectedStatus  int32                  `protobuf:"varint,5,opt,name=http_expected_status,json=httpExpectedStatus,proto3" json:"http_expected_status,omitempty"` // For "http".
+	TcpHost             string                 `protobuf:"bytes,6,opt,name=tcp_host,json=tcpHost,proto3" json:"tcp_host,omitempty"`                                     // For "tcp".
+	TcpPort             int32                  `protobuf:"varint,7,opt,name=tcp_port,json=tcpPort,proto3" json:"tcp_port,omitempty"`                                    // For "tcp".
+	IntervalSeconds     int32                  `protobuf:"varint,8,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
+	FailureThreshold    int32                  `protobuf:"varint,9,opt,name=failure_threshold,json=failureThreshold,proto3" json:"failure_threshold,omitempty"` // Consecutive failures before the service is "down".
+	Enabled             bool                   `protobuf:"varint,10,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	AutoHealConfig      string                 `protobuf:"bytes,11,opt,name=auto_heal_config,json=autoHealConfig,proto3" json:"auto_heal_config,omitempty"`               // JSON of the monitor's auto-heal configuration; empty when off.
+	AutoHealState       string                 `protobuf:"bytes,12,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"`                  // JSON of the last auto-heal state the API stored, to resume it.
+	ConsecutiveFailures int32                  `protobuf:"varint,13,opt,name=consecutive_failures,json=consecutiveFailures,proto3" json:"consecutive_failures,omitempty"` // Failures the API last stored. A restarted agent resumes the count
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ConfigureHealthCheckPayload) Reset() {
 	*x = ConfigureHealthCheckPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[12]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1753,7 @@ func (x *ConfigureHealthCheckPayload) String() string {
 func (*ConfigureHealthCheckPayload) ProtoMessage() {}
 
 func (x *ConfigureHealthCheckPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[12]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1766,7 @@ func (x *ConfigureHealthCheckPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigureHealthCheckPayload.ProtoReflect.Descriptor instead.
 func (*ConfigureHealthCheckPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{12}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ConfigureHealthCheckPayload) GetMonitorId() string {
@@ -1415,7 +1853,14 @@ func (x *ConfigureHealthCheckPayload) GetAutoHealState() string {
 	return ""
 }
 
-// Sent by the server to remove a health check from the agent.
+func (x *ConfigureHealthCheckPayload) GetConsecutiveFailures() int32 {
+	if x != nil {
+		return x.ConsecutiveFailures
+	}
+	return 0
+}
+
+// Remove a service monitor from the agent. Sent when the monitor is deleted.
 type StopHealthCheckPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MonitorId     string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
@@ -1425,7 +1870,7 @@ type StopHealthCheckPayload struct {
 
 func (x *StopHealthCheckPayload) Reset() {
 	*x = StopHealthCheckPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[13]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1437,7 +1882,7 @@ func (x *StopHealthCheckPayload) String() string {
 func (*StopHealthCheckPayload) ProtoMessage() {}
 
 func (x *StopHealthCheckPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[13]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1450,7 +1895,7 @@ func (x *StopHealthCheckPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopHealthCheckPayload.ProtoReflect.Descriptor instead.
 func (*StopHealthCheckPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{13}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StopHealthCheckPayload) GetMonitorId() string {
@@ -1460,22 +1905,23 @@ func (x *StopHealthCheckPayload) GetMonitorId() string {
 	return ""
 }
 
-// Sent by the agent after each health check execution.
+// Result of one health check run. The API stores it, updates the monitor's status and sends a
+// "service down" alert when the threshold is crossed.
 type HealthCheckResultPayload struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	MonitorId           string                 `protobuf:"bytes,1,opt,name=monitor_id,json=monitorId,proto3" json:"monitor_id,omitempty"`
-	Status              string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"` // "up" | "down"
+	Status              string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"` // "up" or "down".
 	LatencyMs           int32                  `protobuf:"varint,3,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
-	Message             string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	Message             string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"` // Error or detail of the check.
 	ConsecutiveFailures int32                  `protobuf:"varint,5,opt,name=consecutive_failures,json=consecutiveFailures,proto3" json:"consecutive_failures,omitempty"`
-	AutoHealState       string                 `protobuf:"bytes,6,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"` // JSON string of updated ServiceHealthState
+	AutoHealState       string                 `protobuf:"bytes,6,opt,name=auto_heal_state,json=autoHealState,proto3" json:"auto_heal_state,omitempty"` // JSON of the updated auto-heal state, stored by the API.
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *HealthCheckResultPayload) Reset() {
 	*x = HealthCheckResultPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[14]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1487,7 +1933,7 @@ func (x *HealthCheckResultPayload) String() string {
 func (*HealthCheckResultPayload) ProtoMessage() {}
 
 func (x *HealthCheckResultPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[14]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1500,7 +1946,7 @@ func (x *HealthCheckResultPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthCheckResultPayload.ProtoReflect.Descriptor instead.
 func (*HealthCheckResultPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{14}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *HealthCheckResultPayload) GetMonitorId() string {
@@ -1545,546 +1991,20 @@ func (x *HealthCheckResultPayload) GetAutoHealState() string {
 	return ""
 }
 
-// Sent by server to ask the agent to collect a pprof profile.
-type RequestProfilePayload struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // correlation ID (UUID)
-	ProfileType     ProfileType            `protobuf:"varint,2,opt,name=profile_type,json=profileType,proto3,enum=node_agent.v1.ProfileType" json:"profile_type,omitempty"`
-	DurationSeconds int32                  `protobuf:"varint,3,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"` // only relevant for PROFILE_TYPE_CPU (0 → 30 s default)
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *RequestProfilePayload) Reset() {
-	*x = RequestProfilePayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RequestProfilePayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RequestProfilePayload) ProtoMessage() {}
-
-func (x *RequestProfilePayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RequestProfilePayload.ProtoReflect.Descriptor instead.
-func (*RequestProfilePayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *RequestProfilePayload) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *RequestProfilePayload) GetProfileType() ProfileType {
-	if x != nil {
-		return x.ProfileType
-	}
-	return ProfileType_PROFILE_TYPE_HEAP
-}
-
-func (x *RequestProfilePayload) GetDurationSeconds() int32 {
-	if x != nil {
-		return x.DurationSeconds
-	}
-	return 0
-}
-
-// Sent by agent to deliver the raw pprof bytes back to the server.
-type ProfileDataPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // matches RequestProfilePayload.request_id
-	ProfileType   ProfileType            `protobuf:"varint,2,opt,name=profile_type,json=profileType,proto3,enum=node_agent.v1.ProfileType" json:"profile_type,omitempty"`
-	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`   // raw pprof binary (pprof.WriteHeapProfile / StopCPUProfile output)
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"` // non-empty when collection failed
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ProfileDataPayload) Reset() {
-	*x = ProfileDataPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProfileDataPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProfileDataPayload) ProtoMessage() {}
-
-func (x *ProfileDataPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProfileDataPayload.ProtoReflect.Descriptor instead.
-func (*ProfileDataPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *ProfileDataPayload) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *ProfileDataPayload) GetProfileType() ProfileType {
-	if x != nil {
-		return x.ProfileType
-	}
-	return ProfileType_PROFILE_TYPE_HEAP
-}
-
-func (x *ProfileDataPayload) GetData() []byte {
-	if x != nil {
-		return x.Data
-	}
-	return nil
-}
-
-func (x *ProfileDataPayload) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-// Sent by server to ask the agent to start streaming container state snapshots.
-type StreamContainersPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StreamContainersPayload) Reset() {
-	*x = StreamContainersPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StreamContainersPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StreamContainersPayload) ProtoMessage() {}
-
-func (x *StreamContainersPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StreamContainersPayload.ProtoReflect.Descriptor instead.
-func (*StreamContainersPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{17}
-}
-
-// Sent by server to ask the agent to stop streaming container state.
-type StopContainersPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StopContainersPayload) Reset() {
-	*x = StopContainersPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StopContainersPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StopContainersPayload) ProtoMessage() {}
-
-func (x *StopContainersPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StopContainersPayload.ProtoReflect.Descriptor instead.
-func (*StopContainersPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{18}
-}
-
-// One Docker container entry within a ContainerListPayload snapshot.
-type ContainerInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Image         string                 `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
-	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                    // "running" | "exited" | "paused" | "restarting" | …
-	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`                  // human-readable, e.g. "Up 2 hours"
-	Cpu           string                 `protobuf:"bytes,6,opt,name=cpu,proto3" json:"cpu,omitempty"`                        // CPU usage percentage string (only for running containers)
-	Mem           string                 `protobuf:"bytes,7,opt,name=mem,proto3" json:"mem,omitempty"`                        // memory usage/limit string (only for running containers)
-	MemPerc       string                 `protobuf:"bytes,8,opt,name=mem_perc,json=memPerc,proto3" json:"mem_perc,omitempty"` // memory percentage string (only for running containers)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ContainerInfo) Reset() {
-	*x = ContainerInfo{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ContainerInfo) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ContainerInfo) ProtoMessage() {}
-
-func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
-func (*ContainerInfo) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *ContainerInfo) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetImage() string {
-	if x != nil {
-		return x.Image
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetCpu() string {
-	if x != nil {
-		return x.Cpu
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetMem() string {
-	if x != nil {
-		return x.Mem
-	}
-	return ""
-}
-
-func (x *ContainerInfo) GetMemPerc() string {
-	if x != nil {
-		return x.MemPerc
-	}
-	return ""
-}
-
-// Full container list snapshot sent by the agent whenever the list changes.
-type ContainerListPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Containers    []*ContainerInfo       `protobuf:"bytes,1,rep,name=containers,proto3" json:"containers,omitempty"`
-	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // non-empty when Docker is unavailable
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ContainerListPayload) Reset() {
-	*x = ContainerListPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ContainerListPayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ContainerListPayload) ProtoMessage() {}
-
-func (x *ContainerListPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ContainerListPayload.ProtoReflect.Descriptor instead.
-func (*ContainerListPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *ContainerListPayload) GetContainers() []*ContainerInfo {
-	if x != nil {
-		return x.Containers
-	}
-	return nil
-}
-
-func (x *ContainerListPayload) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-type MetricRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	CpuUsagePercent    float32                `protobuf:"fixed32,1,opt,name=cpu_usage_percent,json=cpuUsagePercent,proto3" json:"cpu_usage_percent,omitempty"`
-	RamTotalBytes      uint64                 `protobuf:"varint,2,opt,name=ram_total_bytes,json=ramTotalBytes,proto3" json:"ram_total_bytes,omitempty"`
-	RamUsedBytes       uint64                 `protobuf:"varint,3,opt,name=ram_used_bytes,json=ramUsedBytes,proto3" json:"ram_used_bytes,omitempty"`
-	RamAvailableBytes  uint64                 `protobuf:"varint,4,opt,name=ram_available_bytes,json=ramAvailableBytes,proto3" json:"ram_available_bytes,omitempty"`
-	RamUsagePercent    float32                `protobuf:"fixed32,5,opt,name=ram_usage_percent,json=ramUsagePercent,proto3" json:"ram_usage_percent,omitempty"`
-	DiskTotalBytes     uint64                 `protobuf:"varint,6,opt,name=disk_total_bytes,json=diskTotalBytes,proto3" json:"disk_total_bytes,omitempty"`
-	DiskUsedBytes      uint64                 `protobuf:"varint,7,opt,name=disk_used_bytes,json=diskUsedBytes,proto3" json:"disk_used_bytes,omitempty"`
-	DiskAvailableBytes uint64                 `protobuf:"varint,8,opt,name=disk_available_bytes,json=diskAvailableBytes,proto3" json:"disk_available_bytes,omitempty"`
-	DiskUsagePercent   float32                `protobuf:"fixed32,9,opt,name=disk_usage_percent,json=diskUsagePercent,proto3" json:"disk_usage_percent,omitempty"`
-	UptimeSeconds      int64                  `protobuf:"varint,10,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
-	CpuTempCelsius     float32                `protobuf:"fixed32,11,opt,name=cpu_temp_celsius,json=cpuTempCelsius,proto3" json:"cpu_temp_celsius,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
-}
-
-func (x *MetricRequest) Reset() {
-	*x = MetricRequest{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetricRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetricRequest) ProtoMessage() {}
-
-func (x *MetricRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetricRequest.ProtoReflect.Descriptor instead.
-func (*MetricRequest) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{21}
-}
-
-func (x *MetricRequest) GetCpuUsagePercent() float32 {
-	if x != nil {
-		return x.CpuUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamTotalBytes() uint64 {
-	if x != nil {
-		return x.RamTotalBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamUsedBytes() uint64 {
-	if x != nil {
-		return x.RamUsedBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamAvailableBytes() uint64 {
-	if x != nil {
-		return x.RamAvailableBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetRamUsagePercent() float32 {
-	if x != nil {
-		return x.RamUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskTotalBytes() uint64 {
-	if x != nil {
-		return x.DiskTotalBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskUsedBytes() uint64 {
-	if x != nil {
-		return x.DiskUsedBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskAvailableBytes() uint64 {
-	if x != nil {
-		return x.DiskAvailableBytes
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetDiskUsagePercent() float32 {
-	if x != nil {
-		return x.DiskUsagePercent
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetUptimeSeconds() int64 {
-	if x != nil {
-		return x.UptimeSeconds
-	}
-	return 0
-}
-
-func (x *MetricRequest) GetCpuTempCelsius() float32 {
-	if x != nil {
-		return x.CpuTempCelsius
-	}
-	return 0
-}
-
-type MetricResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MetricResponse) Reset() {
-	*x = MetricResponse{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[22]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MetricResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MetricResponse) ProtoMessage() {}
-
-func (x *MetricResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[22]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MetricResponse.ProtoReflect.Descriptor instead.
-func (*MetricResponse) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{22}
-}
-
-func (x *MetricResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
-// Server asks agent to collect, sanitize and prepare a diagnostic log bundle.
+// Collect, sanitize and analyze logs for POST /v1/log-diagnostics/collect.
 type CollectLogsPayload struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	RequestId         string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                          // correlation UUID
-	Sources           []string               `protobuf:"bytes,2,rep,name=sources,proto3" json:"sources,omitempty"`                                               // e.g. ["autohost-agent", "docker:nginx"]
-	LinesPerSource    int32                  `protobuf:"varint,3,opt,name=lines_per_source,json=linesPerSource,proto3" json:"lines_per_source,omitempty"`        // max lines per source (default 200, max 500)
-	IncludeContainers bool                   `protobuf:"varint,4,opt,name=include_containers,json=includeContainers,proto3" json:"include_containers,omitempty"` // also collect all running container logs
+	RequestId         string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                          // Diagnostic request ID (UUID); echoed in LogDiagnosticPayload.
+	Sources           []string               `protobuf:"bytes,2,rep,name=sources,proto3" json:"sources,omitempty"`                                               // systemd units, or "docker:<container>"; up to 5.
+	LinesPerSource    int32                  `protobuf:"varint,3,opt,name=lines_per_source,json=linesPerSource,proto3" json:"lines_per_source,omitempty"`        // Default 200; the agent caps it at 500.
+	IncludeContainers bool                   `protobuf:"varint,4,opt,name=include_containers,json=includeContainers,proto3" json:"include_containers,omitempty"` // Also collect every running container, up to 5 sources in total.
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CollectLogsPayload) Reset() {
 	*x = CollectLogsPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[23]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2096,7 +2016,7 @@ func (x *CollectLogsPayload) String() string {
 func (*CollectLogsPayload) ProtoMessage() {}
 
 func (x *CollectLogsPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[23]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2109,7 +2029,7 @@ func (x *CollectLogsPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectLogsPayload.ProtoReflect.Descriptor instead.
 func (*CollectLogsPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{23}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CollectLogsPayload) GetRequestId() string {
@@ -2140,20 +2060,20 @@ func (x *CollectLogsPayload) GetIncludeContainers() bool {
 	return false
 }
 
-// Agent returns sanitized logs + local pattern analysis to the server.
+// The collected logs and the agent's own analysis. The API may replace the analysis with an AI one.
 type LogDiagnosticPayload struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	RequestId      string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                // correlation UUID
-	DiagnosticJson string                 `protobuf:"bytes,2,opt,name=diagnostic_json,json=diagnosticJson,proto3" json:"diagnostic_json,omitempty"` // full JSON diagnostic report
-	Sources        []*LogSourceBundle     `protobuf:"bytes,3,rep,name=sources,proto3" json:"sources,omitempty"`                                     // raw sanitized log bundles
-	Error          string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`                                         // non-empty if collection failed
+	RequestId      string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                // From CollectLogsPayload.
+	DiagnosticJson string                 `protobuf:"bytes,2,opt,name=diagnostic_json,json=diagnosticJson,proto3" json:"diagnostic_json,omitempty"` // JSON report: summary, system_health, issues...
+	Sources        []*LogSourceBundle     `protobuf:"bytes,3,rep,name=sources,proto3" json:"sources,omitempty"`                                     // Sanitized logs, one per source.
+	Error          string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`                                         // Non-empty if the collection failed.
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LogDiagnosticPayload) Reset() {
 	*x = LogDiagnosticPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[24]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2165,7 +2085,7 @@ func (x *LogDiagnosticPayload) String() string {
 func (*LogDiagnosticPayload) ProtoMessage() {}
 
 func (x *LogDiagnosticPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[24]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2178,7 +2098,7 @@ func (x *LogDiagnosticPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogDiagnosticPayload.ProtoReflect.Descriptor instead.
 func (*LogDiagnosticPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{24}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LogDiagnosticPayload) GetRequestId() string {
@@ -2209,11 +2129,11 @@ func (x *LogDiagnosticPayload) GetError() string {
 	return ""
 }
 
-// One log source within a diagnostic bundle.
+// The logs of one source within a diagnostic.
 type LogSourceBundle struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`                  // e.g. "journalctl:autohost-agent" or "docker:nginx"
-	RawLogs       string                 `protobuf:"bytes,2,opt,name=raw_logs,json=rawLogs,proto3" json:"raw_logs,omitempty"` // sanitized log text
+	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`                  // As requested, e.g. "autohost-agent" or "docker:nginx".
+	RawLogs       string                 `protobuf:"bytes,2,opt,name=raw_logs,json=rawLogs,proto3" json:"raw_logs,omitempty"` // Sanitized log text, or "ERROR: ..." if the source could not be read.
 	LineCount     int32                  `protobuf:"varint,3,opt,name=line_count,json=lineCount,proto3" json:"line_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2221,7 +2141,7 @@ type LogSourceBundle struct {
 
 func (x *LogSourceBundle) Reset() {
 	*x = LogSourceBundle{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[25]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2233,7 +2153,7 @@ func (x *LogSourceBundle) String() string {
 func (*LogSourceBundle) ProtoMessage() {}
 
 func (x *LogSourceBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[25]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2246,7 +2166,7 @@ func (x *LogSourceBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogSourceBundle.ProtoReflect.Descriptor instead.
 func (*LogSourceBundle) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{25}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LogSourceBundle) GetSource() string {
@@ -2270,16 +2190,17 @@ func (x *LogSourceBundle) GetLineCount() int32 {
 	return 0
 }
 
+// Ask for a network snapshot now, for GET /v1/node-network/{nodeId}. The API waits 3 s for the answer.
 type RequestNetworkStatsPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // Correlation ID; echoed in NetworkStatsPayload.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RequestNetworkStatsPayload) Reset() {
 	*x = RequestNetworkStatsPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[26]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2291,7 +2212,7 @@ func (x *RequestNetworkStatsPayload) String() string {
 func (*RequestNetworkStatsPayload) ProtoMessage() {}
 
 func (x *RequestNetworkStatsPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[26]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2304,7 +2225,7 @@ func (x *RequestNetworkStatsPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestNetworkStatsPayload.ProtoReflect.Descriptor instead.
 func (*RequestNetworkStatsPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{26}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RequestNetworkStatsPayload) GetRequestId() string {
@@ -2314,18 +2235,20 @@ func (x *RequestNetworkStatsPayload) GetRequestId() string {
 	return ""
 }
 
+// A network snapshot. The API stores it and returns it to the waiting request.
 type NetworkStatsPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	StatsJson     string                 `protobuf:"bytes,2,opt,name=stats_json,json=statsJson,proto3" json:"stats_json,omitempty"` // JSON-encoded IngestPayload
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // From RequestNetworkStatsPayload.
+	StatsJson string                 `protobuf:"bytes,2,opt,name=stats_json,json=statsJson,proto3" json:"stats_json,omitempty"` // JSON with interfaces, ports, peers, connections, requests and rps
+	// (same shape as POST /v1/agent/network-stats).
+	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"` // Non-empty if the snapshot could not be taken.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NetworkStatsPayload) Reset() {
 	*x = NetworkStatsPayload{}
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[27]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2337,7 +2260,7 @@ func (x *NetworkStatsPayload) String() string {
 func (*NetworkStatsPayload) ProtoMessage() {}
 
 func (x *NetworkStatsPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[27]
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2350,7 +2273,7 @@ func (x *NetworkStatsPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkStatsPayload.ProtoReflect.Descriptor instead.
 func (*NetworkStatsPayload) Descriptor() ([]byte, []int) {
-	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{27}
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *NetworkStatsPayload) GetRequestId() string {
@@ -2374,6 +2297,595 @@ func (x *NetworkStatsPayload) GetError() string {
 	return ""
 }
 
+// Open a PTY shell session.
+type StartTerminalPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"` // Session ID (UUID), used in every terminal message.
+	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`                           // Initial columns, e.g. 80.
+	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`                           // Initial rows, e.g. 24.
+	Shell         string                 `protobuf:"bytes,4,opt,name=shell,proto3" json:"shell,omitempty"`                          // Preferred shell, e.g. "/bin/bash"; empty lets the agent choose.
+	Cwd           string                 `protobuf:"bytes,5,opt,name=cwd,proto3" json:"cwd,omitempty"`                              // Initial working directory; empty for the default.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartTerminalPayload) Reset() {
+	*x = StartTerminalPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartTerminalPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartTerminalPayload) ProtoMessage() {}
+
+func (x *StartTerminalPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartTerminalPayload.ProtoReflect.Descriptor instead.
+func (*StartTerminalPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *StartTerminalPayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *StartTerminalPayload) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *StartTerminalPayload) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+func (x *StartTerminalPayload) GetShell() string {
+	if x != nil {
+		return x.Shell
+	}
+	return ""
+}
+
+func (x *StartTerminalPayload) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+// Keystrokes from the browser.
+type TerminalInputPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalInputPayload) Reset() {
+	*x = TerminalInputPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalInputPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalInputPayload) ProtoMessage() {}
+
+func (x *TerminalInputPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalInputPayload.ProtoReflect.Descriptor instead.
+func (*TerminalInputPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *TerminalInputPayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalInputPayload) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// The browser terminal was resized.
+type TerminalResizePayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalResizePayload) Reset() {
+	*x = TerminalResizePayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalResizePayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalResizePayload) ProtoMessage() {}
+
+func (x *TerminalResizePayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalResizePayload.ProtoReflect.Descriptor instead.
+func (*TerminalResizePayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *TerminalResizePayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalResizePayload) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *TerminalResizePayload) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+// Close the session (the user closed the terminal).
+type CloseTerminalPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseTerminalPayload) Reset() {
+	*x = CloseTerminalPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseTerminalPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseTerminalPayload) ProtoMessage() {}
+
+func (x *CloseTerminalPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseTerminalPayload.ProtoReflect.Descriptor instead.
+func (*CloseTerminalPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *CloseTerminalPayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+// PTY output (stdout and stderr) for the browser.
+type TerminalOutputPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalOutputPayload) Reset() {
+	*x = TerminalOutputPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalOutputPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalOutputPayload) ProtoMessage() {}
+
+func (x *TerminalOutputPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalOutputPayload.ProtoReflect.Descriptor instead.
+func (*TerminalOutputPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *TerminalOutputPayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalOutputPayload) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// The shell exited or could not start. No more messages follow for this session.
+type TerminalClosedPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ExitCode      int32                  `protobuf:"varint,2,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"` // Non-empty when the session failed.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalClosedPayload) Reset() {
+	*x = TerminalClosedPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalClosedPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalClosedPayload) ProtoMessage() {}
+
+func (x *TerminalClosedPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalClosedPayload.ProtoReflect.Descriptor instead.
+func (*TerminalClosedPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *TerminalClosedPayload) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalClosedPayload) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *TerminalClosedPayload) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// A file operation. Transfers (PUSH/PULL) move the bytes over HTTP to the API, not over the stream.
+type FileOperationRequestPayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // Correlation ID (UUID); echoed in FileOperationResponsePayload.
+	OpType        FileOpType             `protobuf:"varint,2,opt,name=op_type,json=opType,proto3,enum=node_agent.v1.FileOpType" json:"op_type,omitempty"`
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`                                  // Relative path inside the shared folder.
+	TransferUrl   string                 `protobuf:"bytes,4,opt,name=transfer_url,json=transferUrl,proto3" json:"transfer_url,omitempty"` // For PUSH_TO_URL and PULL_FROM_URL: API URL to send to or read from.
+	AuthToken     string                 `protobuf:"bytes,5,opt,name=auth_token,json=authToken,proto3" json:"auth_token,omitempty"`       // For transfers: one-time token to present to transfer_url.
+	DestPath      string                 `protobuf:"bytes,6,opt,name=dest_path,json=destPath,proto3" json:"dest_path,omitempty"`          // For FILE_OP_RENAME: new relative path.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOperationRequestPayload) Reset() {
+	*x = FileOperationRequestPayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOperationRequestPayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOperationRequestPayload) ProtoMessage() {}
+
+func (x *FileOperationRequestPayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOperationRequestPayload.ProtoReflect.Descriptor instead.
+func (*FileOperationRequestPayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FileOperationRequestPayload) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileOperationRequestPayload) GetOpType() FileOpType {
+	if x != nil {
+		return x.OpType
+	}
+	return FileOpType_FILE_OP_LIST
+}
+
+func (x *FileOperationRequestPayload) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileOperationRequestPayload) GetTransferUrl() string {
+	if x != nil {
+		return x.TransferUrl
+	}
+	return ""
+}
+
+func (x *FileOperationRequestPayload) GetAuthToken() string {
+	if x != nil {
+		return x.AuthToken
+	}
+	return ""
+}
+
+func (x *FileOperationRequestPayload) GetDestPath() string {
+	if x != nil {
+		return x.DestPath
+	}
+	return ""
+}
+
+// One entry of a directory listing.
+type FileEntryInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"` // Relative to the shared folder.
+	IsDir         bool                   `protobuf:"varint,3,opt,name=is_dir,json=isDir,proto3" json:"is_dir,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	ModifiedAt    int64                  `protobuf:"varint,5,opt,name=modified_at,json=modifiedAt,proto3" json:"modified_at,omitempty"` // Unix time in seconds.
+	Mode          string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`                                // e.g. "-rw-r--r--".
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileEntryInfo) Reset() {
+	*x = FileEntryInfo{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntryInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntryInfo) ProtoMessage() {}
+
+func (x *FileEntryInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntryInfo.ProtoReflect.Descriptor instead.
+func (*FileEntryInfo) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FileEntryInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileEntryInfo) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileEntryInfo) GetIsDir() bool {
+	if x != nil {
+		return x.IsDir
+	}
+	return false
+}
+
+func (x *FileEntryInfo) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *FileEntryInfo) GetModifiedAt() int64 {
+	if x != nil {
+		return x.ModifiedAt
+	}
+	return 0
+}
+
+func (x *FileEntryInfo) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+// Result of a FileOperationRequestPayload.
+type FileOperationResponsePayload struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // From FileOperationRequestPayload.
+	Success       bool                   `protobuf:"varint,2,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`     // Non-empty when success is false.
+	Entries       []*FileEntryInfo       `protobuf:"bytes,4,rep,name=entries,proto3" json:"entries,omitempty"` // For FILE_OP_LIST.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOperationResponsePayload) Reset() {
+	*x = FileOperationResponsePayload{}
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOperationResponsePayload) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOperationResponsePayload) ProtoMessage() {}
+
+func (x *FileOperationResponsePayload) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_node_agent_v1_node_agent_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOperationResponsePayload.ProtoReflect.Descriptor instead.
+func (*FileOperationResponsePayload) Descriptor() ([]byte, []int) {
+	return file_proto_node_agent_v1_node_agent_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *FileOperationResponsePayload) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileOperationResponsePayload) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *FileOperationResponsePayload) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileOperationResponsePayload) GetEntries() []*FileEntryInfo {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
 var File_proto_node_agent_v1_node_agent_proto protoreflect.FileDescriptor
 
 const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
@@ -2389,21 +2901,42 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x18RegisterCommandsResponse\x12\x1e\n" +
 	"\n" +
 	"registered\x18\x01 \x01(\x05R\n" +
-	"registered\"\xe2\x05\n" +
+	"registered\"\xa9\a\n" +
 	"\vNodeMessage\x12@\n" +
 	"\n" +
 	"job_result\x18\x01 \x01(\v2\x1f.node_agent.v1.JobResultPayloadH\x00R\tjobResult\x12?\n" +
 	"\theartbeat\x18\x02 \x01(\v2\x1f.node_agent.v1.HeartbeatPayloadH\x00R\theartbeat\x12=\n" +
 	"\tlog_entry\x18\x03 \x01(\v2\x1e.node_agent.v1.LogEntryPayloadH\x00R\blogEntry\x126\n" +
 	"\x06metric\x18\x04 \x01(\v2\x1c.node_agent.v1.MetricPayloadH\x00R\x06metric\x12N\n" +
-	"\rhealth_result\x18\x05 \x01(\v2'.node_agent.v1.HealthCheckResultPayloadH\x00R\fhealthResult\x12F\n" +
-	"\fprofile_data\x18\x06 \x01(\v2!.node_agent.v1.ProfileDataPayloadH\x00R\vprofileData\x12L\n" +
+	"\rhealth_result\x18\x05 \x01(\v2'.node_agent.v1.HealthCheckResultPayloadH\x00R\fhealthResult\x12L\n" +
 	"\x0econtainer_list\x18\a \x01(\v2#.node_agent.v1.ContainerListPayloadH\x00R\rcontainerList\x12L\n" +
 	"\x0elog_diagnostic\x18\b \x01(\v2#.node_agent.v1.LogDiagnosticPayloadH\x00R\rlogDiagnostic\x12I\n" +
 	"\rnetwork_stats\x18\t \x01(\v2\".node_agent.v1.NetworkStatsPayloadH\x00R\fnetworkStats\x12O\n" +
 	"\x0fhypervisor_info\x18\n" +
-	" \x01(\v2$.node_agent.v1.HypervisorInfoPayloadH\x00R\x0ehypervisorInfoB\t\n" +
-	"\apayload\"\x94\x03\n" +
+	" \x01(\v2$.node_agent.v1.HypervisorInfoPayloadH\x00R\x0ehypervisorInfo\x12O\n" +
+	"\x0fterminal_output\x18\v \x01(\v2$.node_agent.v1.TerminalOutputPayloadH\x00R\x0eterminalOutput\x12O\n" +
+	"\x0fterminal_closed\x18\f \x01(\v2$.node_agent.v1.TerminalClosedPayloadH\x00R\x0eterminalClosed\x12W\n" +
+	"\x10file_op_response\x18\r \x01(\v2+.node_agent.v1.FileOperationResponsePayloadH\x00R\x0efileOpResponseB\t\n" +
+	"\apayloadJ\x04\b\x06\x10\aR\fprofile_data\"\x95\t\n" +
+	"\rServerMessage\x12C\n" +
+	"\vexecute_job\x18\x01 \x01(\v2 .node_agent.v1.ExecuteJobPayloadH\x00R\n" +
+	"executeJob\x12C\n" +
+	"\vstream_logs\x18\x02 \x01(\v2 .node_agent.v1.StreamLogsPayloadH\x00R\n" +
+	"streamLogs\x12=\n" +
+	"\tstop_logs\x18\x03 \x01(\v2\x1e.node_agent.v1.StopLogsPayloadH\x00R\bstopLogs\x12b\n" +
+	"\x16configure_health_check\x18\x04 \x01(\v2*.node_agent.v1.ConfigureHealthCheckPayloadH\x00R\x14configureHealthCheck\x12S\n" +
+	"\x11stop_health_check\x18\x05 \x01(\v2%.node_agent.v1.StopHealthCheckPayloadH\x00R\x0fstopHealthCheck\x12U\n" +
+	"\x11stream_containers\x18\a \x01(\v2&.node_agent.v1.StreamContainersPayloadH\x00R\x10streamContainers\x12O\n" +
+	"\x0fstop_containers\x18\b \x01(\v2$.node_agent.v1.StopContainersPayloadH\x00R\x0estopContainers\x12F\n" +
+	"\fcollect_logs\x18\t \x01(\v2!.node_agent.v1.CollectLogsPayloadH\x00R\vcollectLogs\x12_\n" +
+	"\x15request_network_stats\x18\n" +
+	" \x01(\v2).node_agent.v1.RequestNetworkStatsPayloadH\x00R\x13requestNetworkStats\x12L\n" +
+	"\x0estart_terminal\x18\v \x01(\v2#.node_agent.v1.StartTerminalPayloadH\x00R\rstartTerminal\x12L\n" +
+	"\x0eterminal_input\x18\f \x01(\v2#.node_agent.v1.TerminalInputPayloadH\x00R\rterminalInput\x12O\n" +
+	"\x0fterminal_resize\x18\r \x01(\v2$.node_agent.v1.TerminalResizePayloadH\x00R\x0eterminalResize\x12L\n" +
+	"\x0eclose_terminal\x18\x0e \x01(\v2#.node_agent.v1.CloseTerminalPayloadH\x00R\rcloseTerminal\x12T\n" +
+	"\x0ffile_op_request\x18\x0f \x01(\v2*.node_agent.v1.FileOperationRequestPayloadH\x00R\rfileOpRequestB\t\n" +
+	"\apayloadJ\x04\b\x06\x10\aR\x0frequest_profile\"\x94\x03\n" +
 	"\x15HypervisorInfoPayload\x12\x18\n" +
 	"\acapable\x18\x01 \x01(\bR\acapable\x12#\n" +
 	"\rkvm_available\x18\x02 \x01(\bR\fkvmAvailable\x12+\n" +
@@ -2415,7 +2948,9 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x0fram_total_bytes\x18\b \x01(\x04R\rramTotalBytes\x12.\n" +
 	"\x13storage_total_bytes\x18\t \x01(\x04R\x11storageTotalBytes\x126\n" +
 	"\x17storage_available_bytes\x18\n" +
-	" \x01(\x04R\x15storageAvailableBytes\"\xe8\x03\n" +
+	" \x01(\x04R\x15storageAvailableBytes\"+\n" +
+	"\x10HeartbeatPayload\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xe8\x03\n" +
 	"\rMetricPayload\x12*\n" +
 	"\x11cpu_usage_percent\x18\x01 \x01(\x02R\x0fcpuUsagePercent\x12&\n" +
 	"\x0fram_total_bytes\x18\x02 \x01(\x04R\rramTotalBytes\x12$\n" +
@@ -2428,34 +2963,17 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x12disk_usage_percent\x18\t \x01(\x02R\x10diskUsagePercent\x12%\n" +
 	"\x0euptime_seconds\x18\n" +
 	" \x01(\x03R\ruptimeSeconds\x12(\n" +
-	"\x10cpu_temp_celsius\x18\v \x01(\x02R\x0ecpuTempCelsius\"\xbe\x06\n" +
-	"\rServerMessage\x12C\n" +
-	"\vexecute_job\x18\x01 \x01(\v2 .node_agent.v1.ExecuteJobPayloadH\x00R\n" +
-	"executeJob\x12C\n" +
-	"\vstream_logs\x18\x02 \x01(\v2 .node_agent.v1.StreamLogsPayloadH\x00R\n" +
-	"streamLogs\x12=\n" +
-	"\tstop_logs\x18\x03 \x01(\v2\x1e.node_agent.v1.StopLogsPayloadH\x00R\bstopLogs\x12b\n" +
-	"\x16configure_health_check\x18\x04 \x01(\v2*.node_agent.v1.ConfigureHealthCheckPayloadH\x00R\x14configureHealthCheck\x12S\n" +
-	"\x11stop_health_check\x18\x05 \x01(\v2%.node_agent.v1.StopHealthCheckPayloadH\x00R\x0fstopHealthCheck\x12O\n" +
-	"\x0frequest_profile\x18\x06 \x01(\v2$.node_agent.v1.RequestProfilePayloadH\x00R\x0erequestProfile\x12U\n" +
-	"\x11stream_containers\x18\a \x01(\v2&.node_agent.v1.StreamContainersPayloadH\x00R\x10streamContainers\x12O\n" +
-	"\x0fstop_containers\x18\b \x01(\v2$.node_agent.v1.StopContainersPayloadH\x00R\x0estopContainers\x12F\n" +
-	"\fcollect_logs\x18\t \x01(\v2!.node_agent.v1.CollectLogsPayloadH\x00R\vcollectLogs\x12_\n" +
-	"\x15request_network_stats\x18\n" +
-	" \x01(\v2).node_agent.v1.RequestNetworkStatsPayloadH\x00R\x13requestNetworkStatsB\t\n" +
-	"\apayload\"\x89\x01\n" +
-	"\x10JobResultPayload\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x120\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x18.node_agent.v1.JobStatusR\x06status\x12\x16\n" +
-	"\x06output\x18\x03 \x01(\tR\x06output\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"+\n" +
-	"\x10HeartbeatPayload\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xa4\x01\n" +
+	"\x10cpu_temp_celsius\x18\v \x01(\x02R\x0ecpuTempCelsius\"\xa4\x01\n" +
 	"\x11ExecuteJobPayload\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12!\n" +
 	"\fcommand_name\x18\x02 \x01(\tR\vcommandName\x12=\n" +
 	"\fcommand_type\x18\x03 \x01(\x0e2\x1a.node_agent.v1.CommandTypeR\vcommandType\x12\x16\n" +
-	"\x06params\x18\x04 \x01(\tR\x06params\"=\n" +
+	"\x06params\x18\x04 \x01(\tR\x06params\"\x89\x01\n" +
+	"\x10JobResultPayload\x12\x15\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x120\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x18.node_agent.v1.JobStatusR\x06status\x12\x16\n" +
+	"\x06output\x18\x03 \x01(\tR\x06output\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"=\n" +
 	"\x11StreamLogsPayload\x12\x12\n" +
 	"\x04unit\x18\x01 \x01(\tR\x04unit\x12\x14\n" +
 	"\x05lines\x18\x02 \x01(\x05R\x05lines\"\x11\n" +
@@ -2463,7 +2981,29 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\x0fLogEntryPayload\x12!\n" +
 	"\ftimestamp_us\x18\x01 \x01(\x03R\vtimestampUs\x12\x12\n" +
 	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\xc5\x03\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\x19\n" +
+	"\x17StreamContainersPayload\"\x17\n" +
+	"\x15StopContainersPayload\"\xea\x01\n" +
+	"\rContainerInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05image\x18\x03 \x01(\tR\x05image\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\tR\x06status\x12\x10\n" +
+	"\x03cpu\x18\x06 \x01(\tR\x03cpu\x12\x10\n" +
+	"\x03mem\x18\a \x01(\tR\x03mem\x12\x19\n" +
+	"\bmem_perc\x18\b \x01(\tR\amemPerc\x122\n" +
+	"\x05ports\x18\t \x03(\v2\x1c.node_agent.v1.ContainerPortR\x05ports\"o\n" +
+	"\rContainerPort\x12\x1f\n" +
+	"\vpublic_port\x18\x01 \x01(\rR\n" +
+	"publicPort\x12!\n" +
+	"\fprivate_port\x18\x02 \x01(\rR\vprivatePort\x12\x1a\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"j\n" +
+	"\x14ContainerListPayload\x12<\n" +
+	"\n" +
+	"containers\x18\x01 \x03(\v2\x1c.node_agent.v1.ContainerInfoR\n" +
+	"containers\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\xf8\x03\n" +
 	"\x1bConfigureHealthCheckPayload\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\x12!\n" +
@@ -2479,7 +3019,8 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"\aenabled\x18\n" +
 	" \x01(\bR\aenabled\x12(\n" +
 	"\x10auto_heal_config\x18\v \x01(\tR\x0eautoHealConfig\x12&\n" +
-	"\x0fauto_heal_state\x18\f \x01(\tR\rautoHealState\"7\n" +
+	"\x0fauto_heal_state\x18\f \x01(\tR\rautoHealState\x121\n" +
+	"\x14consecutive_failures\x18\r \x01(\x05R\x13consecutiveFailures\"7\n" +
 	"\x16StopHealthCheckPayload\x12\x1d\n" +
 	"\n" +
 	"monitor_id\x18\x01 \x01(\tR\tmonitorId\"\xe5\x01\n" +
@@ -2491,49 +3032,7 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"latency_ms\x18\x03 \x01(\x05R\tlatencyMs\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x121\n" +
 	"\x14consecutive_failures\x18\x05 \x01(\x05R\x13consecutiveFailures\x12&\n" +
-	"\x0fauto_heal_state\x18\x06 \x01(\tR\rautoHealState\"\xa0\x01\n" +
-	"\x15RequestProfilePayload\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
-	"\fprofile_type\x18\x02 \x01(\x0e2\x1a.node_agent.v1.ProfileTypeR\vprofileType\x12)\n" +
-	"\x10duration_seconds\x18\x03 \x01(\x05R\x0fdurationSeconds\"\x9c\x01\n" +
-	"\x12ProfileDataPayload\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
-	"\fprofile_type\x18\x02 \x01(\x0e2\x1a.node_agent.v1.ProfileTypeR\vprofileType\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\x19\n" +
-	"\x17StreamContainersPayload\"\x17\n" +
-	"\x15StopContainersPayload\"\xb6\x01\n" +
-	"\rContainerInfo\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05image\x18\x03 \x01(\tR\x05image\x12\x14\n" +
-	"\x05state\x18\x04 \x01(\tR\x05state\x12\x16\n" +
-	"\x06status\x18\x05 \x01(\tR\x06status\x12\x10\n" +
-	"\x03cpu\x18\x06 \x01(\tR\x03cpu\x12\x10\n" +
-	"\x03mem\x18\a \x01(\tR\x03mem\x12\x19\n" +
-	"\bmem_perc\x18\b \x01(\tR\amemPerc\"j\n" +
-	"\x14ContainerListPayload\x12<\n" +
-	"\n" +
-	"containers\x18\x01 \x03(\v2\x1c.node_agent.v1.ContainerInfoR\n" +
-	"containers\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xe8\x03\n" +
-	"\rMetricRequest\x12*\n" +
-	"\x11cpu_usage_percent\x18\x01 \x01(\x02R\x0fcpuUsagePercent\x12&\n" +
-	"\x0fram_total_bytes\x18\x02 \x01(\x04R\rramTotalBytes\x12$\n" +
-	"\x0eram_used_bytes\x18\x03 \x01(\x04R\framUsedBytes\x12.\n" +
-	"\x13ram_available_bytes\x18\x04 \x01(\x04R\x11ramAvailableBytes\x12*\n" +
-	"\x11ram_usage_percent\x18\x05 \x01(\x02R\x0framUsagePercent\x12(\n" +
-	"\x10disk_total_bytes\x18\x06 \x01(\x04R\x0ediskTotalBytes\x12&\n" +
-	"\x0fdisk_used_bytes\x18\a \x01(\x04R\rdiskUsedBytes\x120\n" +
-	"\x14disk_available_bytes\x18\b \x01(\x04R\x12diskAvailableBytes\x12,\n" +
-	"\x12disk_usage_percent\x18\t \x01(\x02R\x10diskUsagePercent\x12%\n" +
-	"\x0euptime_seconds\x18\n" +
-	" \x01(\x03R\ruptimeSeconds\x12(\n" +
-	"\x10cpu_temp_celsius\x18\v \x01(\x02R\x0ecpuTempCelsius\"*\n" +
-	"\x0eMetricResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"\xa6\x01\n" +
+	"\x0fauto_heal_state\x18\x06 \x01(\tR\rautoHealState\"\xa6\x01\n" +
 	"\x12CollectLogsPayload\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
@@ -2559,23 +3058,79 @@ const file_proto_node_agent_v1_node_agent_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
 	"\n" +
 	"stats_json\x18\x02 \x01(\tR\tstatsJson\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error*v\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\x85\x01\n" +
+	"\x14StartTerminalPayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\x12\x14\n" +
+	"\x05shell\x18\x04 \x01(\tR\x05shell\x12\x10\n" +
+	"\x03cwd\x18\x05 \x01(\tR\x03cwd\"I\n" +
+	"\x14TerminalInputPayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"^\n" +
+	"\x15TerminalResizePayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\"5\n" +
+	"\x14CloseTerminalPayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"J\n" +
+	"\x15TerminalOutputPayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"i\n" +
+	"\x15TerminalClosedPayload\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
+	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\xe3\x01\n" +
+	"\x1bFileOperationRequestPayload\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x122\n" +
+	"\aop_type\x18\x02 \x01(\x0e2\x19.node_agent.v1.FileOpTypeR\x06opType\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12!\n" +
+	"\ftransfer_url\x18\x04 \x01(\tR\vtransferUrl\x12\x1d\n" +
+	"\n" +
+	"auth_token\x18\x05 \x01(\tR\tauthToken\x12\x1b\n" +
+	"\tdest_path\x18\x06 \x01(\tR\bdestPath\"\xa2\x01\n" +
+	"\rFileEntryInfo\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x15\n" +
+	"\x06is_dir\x18\x03 \x01(\bR\x05isDir\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x1f\n" +
+	"\vmodified_at\x18\x05 \x01(\x03R\n" +
+	"modifiedAt\x12\x12\n" +
+	"\x04mode\x18\x06 \x01(\tR\x04mode\"\xa5\x01\n" +
+	"\x1cFileOperationResponsePayload\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x126\n" +
+	"\aentries\x18\x04 \x03(\v2\x1c.node_agent.v1.FileEntryInfoR\aentries*v\n" +
 	"\vCommandType\x12\x18\n" +
 	"\x14COMMAND_TYPE_DEFAULT\x10\x00\x12\x17\n" +
 	"\x13COMMAND_TYPE_CUSTOM\x10\x01\x12\x1c\n" +
 	"\x18COMMAND_TYPE_INSTALL_APP\x10\x02\x12\x16\n" +
-	"\x12COMMAND_TYPE_SWARM\x10\x03*:\n" +
-	"\vProfileType\x12\x15\n" +
-	"\x11PROFILE_TYPE_HEAP\x10\x00\x12\x14\n" +
-	"\x10PROFILE_TYPE_CPU\x10\x01*T\n" +
+	"\x12COMMAND_TYPE_SWARM\x10\x03*T\n" +
 	"\tJobStatus\x12\x16\n" +
 	"\x12JOB_STATUS_RUNNING\x10\x00\x12\x18\n" +
 	"\x14JOB_STATUS_COMPLETED\x10\x01\x12\x15\n" +
-	"\x11JOB_STATUS_FAILED\x10\x022\x8f\x02\n" +
+	"\x11JOB_STATUS_FAILED\x10\x02*\x8d\x01\n" +
+	"\n" +
+	"FileOpType\x12\x10\n" +
+	"\fFILE_OP_LIST\x10\x00\x12\x11\n" +
+	"\rFILE_OP_MKDIR\x10\x01\x12\x12\n" +
+	"\x0eFILE_OP_DELETE\x10\x02\x12\x17\n" +
+	"\x13FILE_OP_PUSH_TO_URL\x10\x03\x12\x19\n" +
+	"\x15FILE_OP_PULL_FROM_URL\x10\x04\x12\x12\n" +
+	"\x0eFILE_OP_RENAME\x10\x052\xc1\x01\n" +
 	"\x10NodeAgentService\x12d\n" +
 	"\x10RegisterCommands\x12%.node_agent.v1.RegisterCommandRequest\x1a'.node_agent.v1.RegisterCommandsResponse(\x01\x12G\n" +
-	"\aConnect\x12\x1a.node_agent.v1.NodeMessage\x1a\x1c.node_agent.v1.ServerMessage(\x010\x01\x12L\n" +
-	"\rReportMetrics\x12\x1c.node_agent.v1.MetricRequest\x1a\x1d.node_agent.v1.MetricResponseB;Z9github.com/arturo/autohost-cloud-api/internal/grpc/nodepbb\x06proto3"
+	"\aConnect\x12\x1a.node_agent.v1.NodeMessage\x1a\x1c.node_agent.v1.ServerMessage(\x010\x01B;Z9github.com/arturo/autohost-cloud-api/internal/grpc/nodepbb\x06proto3"
 
 var (
 	file_proto_node_agent_v1_node_agent_proto_rawDescOnce sync.Once
@@ -2590,79 +3145,90 @@ func file_proto_node_agent_v1_node_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_node_agent_v1_node_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_proto_node_agent_v1_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_proto_node_agent_v1_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_proto_node_agent_v1_node_agent_proto_goTypes = []any{
-	(CommandType)(0),                    // 0: node_agent.v1.CommandType
-	(ProfileType)(0),                    // 1: node_agent.v1.ProfileType
-	(JobStatus)(0),                      // 2: node_agent.v1.JobStatus
-	(*RegisterCommandRequest)(nil),      // 3: node_agent.v1.RegisterCommandRequest
-	(*RegisterCommandsResponse)(nil),    // 4: node_agent.v1.RegisterCommandsResponse
-	(*NodeMessage)(nil),                 // 5: node_agent.v1.NodeMessage
-	(*HypervisorInfoPayload)(nil),       // 6: node_agent.v1.HypervisorInfoPayload
-	(*MetricPayload)(nil),               // 7: node_agent.v1.MetricPayload
-	(*ServerMessage)(nil),               // 8: node_agent.v1.ServerMessage
-	(*JobResultPayload)(nil),            // 9: node_agent.v1.JobResultPayload
-	(*HeartbeatPayload)(nil),            // 10: node_agent.v1.HeartbeatPayload
-	(*ExecuteJobPayload)(nil),           // 11: node_agent.v1.ExecuteJobPayload
-	(*StreamLogsPayload)(nil),           // 12: node_agent.v1.StreamLogsPayload
-	(*StopLogsPayload)(nil),             // 13: node_agent.v1.StopLogsPayload
-	(*LogEntryPayload)(nil),             // 14: node_agent.v1.LogEntryPayload
-	(*ConfigureHealthCheckPayload)(nil), // 15: node_agent.v1.ConfigureHealthCheckPayload
-	(*StopHealthCheckPayload)(nil),      // 16: node_agent.v1.StopHealthCheckPayload
-	(*HealthCheckResultPayload)(nil),    // 17: node_agent.v1.HealthCheckResultPayload
-	(*RequestProfilePayload)(nil),       // 18: node_agent.v1.RequestProfilePayload
-	(*ProfileDataPayload)(nil),          // 19: node_agent.v1.ProfileDataPayload
-	(*StreamContainersPayload)(nil),     // 20: node_agent.v1.StreamContainersPayload
-	(*StopContainersPayload)(nil),       // 21: node_agent.v1.StopContainersPayload
-	(*ContainerInfo)(nil),               // 22: node_agent.v1.ContainerInfo
-	(*ContainerListPayload)(nil),        // 23: node_agent.v1.ContainerListPayload
-	(*MetricRequest)(nil),               // 24: node_agent.v1.MetricRequest
-	(*MetricResponse)(nil),              // 25: node_agent.v1.MetricResponse
-	(*CollectLogsPayload)(nil),          // 26: node_agent.v1.CollectLogsPayload
-	(*LogDiagnosticPayload)(nil),        // 27: node_agent.v1.LogDiagnosticPayload
-	(*LogSourceBundle)(nil),             // 28: node_agent.v1.LogSourceBundle
-	(*RequestNetworkStatsPayload)(nil),  // 29: node_agent.v1.RequestNetworkStatsPayload
-	(*NetworkStatsPayload)(nil),         // 30: node_agent.v1.NetworkStatsPayload
+	(CommandType)(0),                     // 0: node_agent.v1.CommandType
+	(JobStatus)(0),                       // 1: node_agent.v1.JobStatus
+	(FileOpType)(0),                      // 2: node_agent.v1.FileOpType
+	(*RegisterCommandRequest)(nil),       // 3: node_agent.v1.RegisterCommandRequest
+	(*RegisterCommandsResponse)(nil),     // 4: node_agent.v1.RegisterCommandsResponse
+	(*NodeMessage)(nil),                  // 5: node_agent.v1.NodeMessage
+	(*ServerMessage)(nil),                // 6: node_agent.v1.ServerMessage
+	(*HypervisorInfoPayload)(nil),        // 7: node_agent.v1.HypervisorInfoPayload
+	(*HeartbeatPayload)(nil),             // 8: node_agent.v1.HeartbeatPayload
+	(*MetricPayload)(nil),                // 9: node_agent.v1.MetricPayload
+	(*ExecuteJobPayload)(nil),            // 10: node_agent.v1.ExecuteJobPayload
+	(*JobResultPayload)(nil),             // 11: node_agent.v1.JobResultPayload
+	(*StreamLogsPayload)(nil),            // 12: node_agent.v1.StreamLogsPayload
+	(*StopLogsPayload)(nil),              // 13: node_agent.v1.StopLogsPayload
+	(*LogEntryPayload)(nil),              // 14: node_agent.v1.LogEntryPayload
+	(*StreamContainersPayload)(nil),      // 15: node_agent.v1.StreamContainersPayload
+	(*StopContainersPayload)(nil),        // 16: node_agent.v1.StopContainersPayload
+	(*ContainerInfo)(nil),                // 17: node_agent.v1.ContainerInfo
+	(*ContainerPort)(nil),                // 18: node_agent.v1.ContainerPort
+	(*ContainerListPayload)(nil),         // 19: node_agent.v1.ContainerListPayload
+	(*ConfigureHealthCheckPayload)(nil),  // 20: node_agent.v1.ConfigureHealthCheckPayload
+	(*StopHealthCheckPayload)(nil),       // 21: node_agent.v1.StopHealthCheckPayload
+	(*HealthCheckResultPayload)(nil),     // 22: node_agent.v1.HealthCheckResultPayload
+	(*CollectLogsPayload)(nil),           // 23: node_agent.v1.CollectLogsPayload
+	(*LogDiagnosticPayload)(nil),         // 24: node_agent.v1.LogDiagnosticPayload
+	(*LogSourceBundle)(nil),              // 25: node_agent.v1.LogSourceBundle
+	(*RequestNetworkStatsPayload)(nil),   // 26: node_agent.v1.RequestNetworkStatsPayload
+	(*NetworkStatsPayload)(nil),          // 27: node_agent.v1.NetworkStatsPayload
+	(*StartTerminalPayload)(nil),         // 28: node_agent.v1.StartTerminalPayload
+	(*TerminalInputPayload)(nil),         // 29: node_agent.v1.TerminalInputPayload
+	(*TerminalResizePayload)(nil),        // 30: node_agent.v1.TerminalResizePayload
+	(*CloseTerminalPayload)(nil),         // 31: node_agent.v1.CloseTerminalPayload
+	(*TerminalOutputPayload)(nil),        // 32: node_agent.v1.TerminalOutputPayload
+	(*TerminalClosedPayload)(nil),        // 33: node_agent.v1.TerminalClosedPayload
+	(*FileOperationRequestPayload)(nil),  // 34: node_agent.v1.FileOperationRequestPayload
+	(*FileEntryInfo)(nil),                // 35: node_agent.v1.FileEntryInfo
+	(*FileOperationResponsePayload)(nil), // 36: node_agent.v1.FileOperationResponsePayload
 }
 var file_proto_node_agent_v1_node_agent_proto_depIdxs = []int32{
 	0,  // 0: node_agent.v1.RegisterCommandRequest.type:type_name -> node_agent.v1.CommandType
-	9,  // 1: node_agent.v1.NodeMessage.job_result:type_name -> node_agent.v1.JobResultPayload
-	10, // 2: node_agent.v1.NodeMessage.heartbeat:type_name -> node_agent.v1.HeartbeatPayload
+	11, // 1: node_agent.v1.NodeMessage.job_result:type_name -> node_agent.v1.JobResultPayload
+	8,  // 2: node_agent.v1.NodeMessage.heartbeat:type_name -> node_agent.v1.HeartbeatPayload
 	14, // 3: node_agent.v1.NodeMessage.log_entry:type_name -> node_agent.v1.LogEntryPayload
-	7,  // 4: node_agent.v1.NodeMessage.metric:type_name -> node_agent.v1.MetricPayload
-	17, // 5: node_agent.v1.NodeMessage.health_result:type_name -> node_agent.v1.HealthCheckResultPayload
-	19, // 6: node_agent.v1.NodeMessage.profile_data:type_name -> node_agent.v1.ProfileDataPayload
-	23, // 7: node_agent.v1.NodeMessage.container_list:type_name -> node_agent.v1.ContainerListPayload
-	27, // 8: node_agent.v1.NodeMessage.log_diagnostic:type_name -> node_agent.v1.LogDiagnosticPayload
-	30, // 9: node_agent.v1.NodeMessage.network_stats:type_name -> node_agent.v1.NetworkStatsPayload
-	6,  // 10: node_agent.v1.NodeMessage.hypervisor_info:type_name -> node_agent.v1.HypervisorInfoPayload
-	11, // 11: node_agent.v1.ServerMessage.execute_job:type_name -> node_agent.v1.ExecuteJobPayload
-	12, // 12: node_agent.v1.ServerMessage.stream_logs:type_name -> node_agent.v1.StreamLogsPayload
-	13, // 13: node_agent.v1.ServerMessage.stop_logs:type_name -> node_agent.v1.StopLogsPayload
-	15, // 14: node_agent.v1.ServerMessage.configure_health_check:type_name -> node_agent.v1.ConfigureHealthCheckPayload
-	16, // 15: node_agent.v1.ServerMessage.stop_health_check:type_name -> node_agent.v1.StopHealthCheckPayload
-	18, // 16: node_agent.v1.ServerMessage.request_profile:type_name -> node_agent.v1.RequestProfilePayload
-	20, // 17: node_agent.v1.ServerMessage.stream_containers:type_name -> node_agent.v1.StreamContainersPayload
-	21, // 18: node_agent.v1.ServerMessage.stop_containers:type_name -> node_agent.v1.StopContainersPayload
-	26, // 19: node_agent.v1.ServerMessage.collect_logs:type_name -> node_agent.v1.CollectLogsPayload
-	29, // 20: node_agent.v1.ServerMessage.request_network_stats:type_name -> node_agent.v1.RequestNetworkStatsPayload
-	2,  // 21: node_agent.v1.JobResultPayload.status:type_name -> node_agent.v1.JobStatus
-	0,  // 22: node_agent.v1.ExecuteJobPayload.command_type:type_name -> node_agent.v1.CommandType
-	1,  // 23: node_agent.v1.RequestProfilePayload.profile_type:type_name -> node_agent.v1.ProfileType
-	1,  // 24: node_agent.v1.ProfileDataPayload.profile_type:type_name -> node_agent.v1.ProfileType
-	22, // 25: node_agent.v1.ContainerListPayload.containers:type_name -> node_agent.v1.ContainerInfo
-	28, // 26: node_agent.v1.LogDiagnosticPayload.sources:type_name -> node_agent.v1.LogSourceBundle
-	3,  // 27: node_agent.v1.NodeAgentService.RegisterCommands:input_type -> node_agent.v1.RegisterCommandRequest
-	5,  // 28: node_agent.v1.NodeAgentService.Connect:input_type -> node_agent.v1.NodeMessage
-	24, // 29: node_agent.v1.NodeAgentService.ReportMetrics:input_type -> node_agent.v1.MetricRequest
-	4,  // 30: node_agent.v1.NodeAgentService.RegisterCommands:output_type -> node_agent.v1.RegisterCommandsResponse
-	8,  // 31: node_agent.v1.NodeAgentService.Connect:output_type -> node_agent.v1.ServerMessage
-	25, // 32: node_agent.v1.NodeAgentService.ReportMetrics:output_type -> node_agent.v1.MetricResponse
-	30, // [30:33] is the sub-list for method output_type
-	27, // [27:30] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	9,  // 4: node_agent.v1.NodeMessage.metric:type_name -> node_agent.v1.MetricPayload
+	22, // 5: node_agent.v1.NodeMessage.health_result:type_name -> node_agent.v1.HealthCheckResultPayload
+	19, // 6: node_agent.v1.NodeMessage.container_list:type_name -> node_agent.v1.ContainerListPayload
+	24, // 7: node_agent.v1.NodeMessage.log_diagnostic:type_name -> node_agent.v1.LogDiagnosticPayload
+	27, // 8: node_agent.v1.NodeMessage.network_stats:type_name -> node_agent.v1.NetworkStatsPayload
+	7,  // 9: node_agent.v1.NodeMessage.hypervisor_info:type_name -> node_agent.v1.HypervisorInfoPayload
+	32, // 10: node_agent.v1.NodeMessage.terminal_output:type_name -> node_agent.v1.TerminalOutputPayload
+	33, // 11: node_agent.v1.NodeMessage.terminal_closed:type_name -> node_agent.v1.TerminalClosedPayload
+	36, // 12: node_agent.v1.NodeMessage.file_op_response:type_name -> node_agent.v1.FileOperationResponsePayload
+	10, // 13: node_agent.v1.ServerMessage.execute_job:type_name -> node_agent.v1.ExecuteJobPayload
+	12, // 14: node_agent.v1.ServerMessage.stream_logs:type_name -> node_agent.v1.StreamLogsPayload
+	13, // 15: node_agent.v1.ServerMessage.stop_logs:type_name -> node_agent.v1.StopLogsPayload
+	20, // 16: node_agent.v1.ServerMessage.configure_health_check:type_name -> node_agent.v1.ConfigureHealthCheckPayload
+	21, // 17: node_agent.v1.ServerMessage.stop_health_check:type_name -> node_agent.v1.StopHealthCheckPayload
+	15, // 18: node_agent.v1.ServerMessage.stream_containers:type_name -> node_agent.v1.StreamContainersPayload
+	16, // 19: node_agent.v1.ServerMessage.stop_containers:type_name -> node_agent.v1.StopContainersPayload
+	23, // 20: node_agent.v1.ServerMessage.collect_logs:type_name -> node_agent.v1.CollectLogsPayload
+	26, // 21: node_agent.v1.ServerMessage.request_network_stats:type_name -> node_agent.v1.RequestNetworkStatsPayload
+	28, // 22: node_agent.v1.ServerMessage.start_terminal:type_name -> node_agent.v1.StartTerminalPayload
+	29, // 23: node_agent.v1.ServerMessage.terminal_input:type_name -> node_agent.v1.TerminalInputPayload
+	30, // 24: node_agent.v1.ServerMessage.terminal_resize:type_name -> node_agent.v1.TerminalResizePayload
+	31, // 25: node_agent.v1.ServerMessage.close_terminal:type_name -> node_agent.v1.CloseTerminalPayload
+	34, // 26: node_agent.v1.ServerMessage.file_op_request:type_name -> node_agent.v1.FileOperationRequestPayload
+	0,  // 27: node_agent.v1.ExecuteJobPayload.command_type:type_name -> node_agent.v1.CommandType
+	1,  // 28: node_agent.v1.JobResultPayload.status:type_name -> node_agent.v1.JobStatus
+	18, // 29: node_agent.v1.ContainerInfo.ports:type_name -> node_agent.v1.ContainerPort
+	17, // 30: node_agent.v1.ContainerListPayload.containers:type_name -> node_agent.v1.ContainerInfo
+	25, // 31: node_agent.v1.LogDiagnosticPayload.sources:type_name -> node_agent.v1.LogSourceBundle
+	2,  // 32: node_agent.v1.FileOperationRequestPayload.op_type:type_name -> node_agent.v1.FileOpType
+	35, // 33: node_agent.v1.FileOperationResponsePayload.entries:type_name -> node_agent.v1.FileEntryInfo
+	3,  // 34: node_agent.v1.NodeAgentService.RegisterCommands:input_type -> node_agent.v1.RegisterCommandRequest
+	5,  // 35: node_agent.v1.NodeAgentService.Connect:input_type -> node_agent.v1.NodeMessage
+	4,  // 36: node_agent.v1.NodeAgentService.RegisterCommands:output_type -> node_agent.v1.RegisterCommandsResponse
+	6,  // 37: node_agent.v1.NodeAgentService.Connect:output_type -> node_agent.v1.ServerMessage
+	36, // [36:38] is the sub-list for method output_type
+	34, // [34:36] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_proto_node_agent_v1_node_agent_proto_init() }
@@ -2676,23 +3242,29 @@ func file_proto_node_agent_v1_node_agent_proto_init() {
 		(*NodeMessage_LogEntry)(nil),
 		(*NodeMessage_Metric)(nil),
 		(*NodeMessage_HealthResult)(nil),
-		(*NodeMessage_ProfileData)(nil),
 		(*NodeMessage_ContainerList)(nil),
 		(*NodeMessage_LogDiagnostic)(nil),
 		(*NodeMessage_NetworkStats)(nil),
 		(*NodeMessage_HypervisorInfo)(nil),
+		(*NodeMessage_TerminalOutput)(nil),
+		(*NodeMessage_TerminalClosed)(nil),
+		(*NodeMessage_FileOpResponse)(nil),
 	}
-	file_proto_node_agent_v1_node_agent_proto_msgTypes[5].OneofWrappers = []any{
+	file_proto_node_agent_v1_node_agent_proto_msgTypes[3].OneofWrappers = []any{
 		(*ServerMessage_ExecuteJob)(nil),
 		(*ServerMessage_StreamLogs)(nil),
 		(*ServerMessage_StopLogs)(nil),
 		(*ServerMessage_ConfigureHealthCheck)(nil),
 		(*ServerMessage_StopHealthCheck)(nil),
-		(*ServerMessage_RequestProfile)(nil),
 		(*ServerMessage_StreamContainers)(nil),
 		(*ServerMessage_StopContainers)(nil),
 		(*ServerMessage_CollectLogs)(nil),
 		(*ServerMessage_RequestNetworkStats)(nil),
+		(*ServerMessage_StartTerminal)(nil),
+		(*ServerMessage_TerminalInput)(nil),
+		(*ServerMessage_TerminalResize)(nil),
+		(*ServerMessage_CloseTerminal)(nil),
+		(*ServerMessage_FileOpRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2700,7 +3272,7 @@ func file_proto_node_agent_v1_node_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_node_agent_v1_node_agent_proto_rawDesc), len(file_proto_node_agent_v1_node_agent_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   28,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

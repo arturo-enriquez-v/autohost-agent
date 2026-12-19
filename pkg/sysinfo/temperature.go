@@ -126,4 +126,3 @@ func parseMillidegrees(raw string) float64 {
 	}
 	return val
 }
-

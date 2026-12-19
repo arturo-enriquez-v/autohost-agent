@@ -5,9 +5,11 @@ package autoheal
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -165,6 +167,7 @@ func HandleServiceCheck(
 		output, err := runner.Exec(ctx, "docker", "restart", containerID)
 		state.RestartTimestamps = append(state.RestartTimestamps, now)
 		state.LastActionTimestamp = &now
+		state.LastActionError = actionError(err, output)
 		updateStatus(StatusCoolingDown)
 
 		if err != nil {
@@ -183,22 +186,18 @@ func HandleServiceCheck(
 		updateStatus(StatusRecreating)
 		logMsg(fmt.Sprintf("Healthcheck FAILED. Action: RECREATE Compose Service (Attempt %d/%d)", attemptNum, recreateMax), "warn")
 
-		composeFile := config.Recreate.ComposeFilePath
-		targetService := config.Recreate.ServiceName
-		if targetService == "" {
-			targetService = serviceName
-		}
-
 		var output string
 		var err error
-		if composeFile != "" {
-			output, err = runner.Exec(ctx, "docker", "compose", "-f", composeFile, "up", "-d", "--force-recreate", targetService)
+		args, resolveErr := recreateArgs(ctx, runner, config.Recreate, containerID, serviceName)
+		if resolveErr != nil {
+			err = resolveErr
 		} else {
-			output, err = runner.Exec(ctx, "docker", "compose", "up", "-d", "--force-recreate", targetService)
+			output, err = runner.Exec(ctx, "docker", args...)
 		}
 
 		state.RecreateAttempts++
 		state.LastActionTimestamp = &now
+		state.LastActionError = actionError(err, output)
 		updateStatus(StatusCoolingDown)
 
 		if err != nil {
@@ -220,4 +219,108 @@ func HandleServiceCheck(
 	}
 
 	return fmt.Errorf("%s", errMsg)
+}
+
+// maxActionErrorLen bounds the error kept in the state, which travels with every check result.
+const maxActionErrorLen = 500
+
+// actionError describes a failed restart or recreate command for the server: the command's output when it
+// has one (Docker's message), otherwise the error. Empty when the command succeeded.
+func actionError(err error, output string) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.TrimSpace(output)
+	if msg == "" {
+		msg = err.Error()
+	}
+	if len(msg) > maxActionErrorLen {
+		msg = msg[:maxActionErrorLen] + "…"
+	}
+	return msg
+}
+
+// Labels Docker Compose sets on the containers it creates.
+const (
+	labelComposeProject     = "com.docker.compose.project"
+	labelComposeWorkingDir  = "com.docker.compose.project.working_dir"
+	labelComposeConfigFiles = "com.docker.compose.project.config_files"
+	labelComposeService     = "com.docker.compose.service"
+)
+
+// checkComposeProjectFile accepts a configured compose file only when it belongs to a Compose project that
+// exists on this node. The agent runs as root and the path comes from the server's configuration, so any
+// other file (one a user could write, or a path elsewhere on the host) is refused instead of run.
+func checkComposeProjectFile(ctx context.Context, runner CommandRunner, path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return fmt.Errorf("compose file path %q must be absolute and clean", path)
+	}
+	out, err := runner.Exec(ctx, "docker", "compose", "ls", "--all", "--format", "json")
+	if err != nil {
+		return fmt.Errorf("list compose projects: %w", err)
+	}
+	var projects []struct {
+		ConfigFiles string `json:"ConfigFiles"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &projects); err != nil {
+		return fmt.Errorf("list compose projects: %w", err)
+	}
+	for _, p := range projects {
+		for _, f := range strings.Split(p.ConfigFiles, ",") {
+			if filepath.Clean(strings.TrimSpace(f)) == path {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("compose file %s is not a file of any Docker Compose project on this node", path)
+}
+
+// recreateArgs builds the "docker compose ... up -d --force-recreate <service>" arguments. With a compose
+// file configured it uses that file and the configured service name (or serviceName). Without one it reads
+// the project, files and service from the Compose labels of the container, so users only have to turn the
+// strategy on.
+func recreateArgs(ctx context.Context, runner CommandRunner, rc RecreateConfig, containerID, serviceName string) ([]string, error) {
+	if rc.ComposeFilePath != "" {
+		if err := checkComposeProjectFile(ctx, runner, rc.ComposeFilePath); err != nil {
+			return nil, err
+		}
+		target := rc.ServiceName
+		if target == "" {
+			target = serviceName
+		}
+		return []string{"compose", "-f", rc.ComposeFilePath, "up", "-d", "--force-recreate", target}, nil
+	}
+
+	out, err := runner.Exec(ctx, "docker", "inspect", "--format", "{{json .Config.Labels}}", containerID)
+	if err != nil {
+		return nil, fmt.Errorf("read compose labels of %s: %w", containerID, err)
+	}
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &labels); err != nil {
+		return nil, fmt.Errorf("read compose labels of %s: %w", containerID, err)
+	}
+	project, files := labels[labelComposeProject], labels[labelComposeConfigFiles]
+	if project == "" || files == "" {
+		return nil, fmt.Errorf("container %s was not created by Docker Compose; set the compose file path", containerID)
+	}
+	// A service name equal to the container name is how older clients filled the field by default: the
+	// label is the real compose service.
+	target := rc.ServiceName
+	if target == "" || target == containerID {
+		target = labels[labelComposeService]
+	}
+	if target == "" {
+		return nil, fmt.Errorf("container %s has no compose service label; set the service name", containerID)
+	}
+
+	args := []string{"compose", "-p", project}
+	if dir := labels[labelComposeWorkingDir]; dir != "" {
+		args = append(args, "--project-directory", dir)
+	}
+	for _, f := range strings.Split(files, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			args = append(args, "-f", f)
+		}
+	}
+	return append(args, "up", "-d", "--force-recreate", target), nil
 }

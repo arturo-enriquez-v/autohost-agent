@@ -15,12 +15,12 @@ func TestAnalyzeLogBundles_Healthy(t *testing.T) {
 	bundles := []*pb.LogSourceBundle{
 		{
 			Source:    "journalctl:autohost-agent",
-			RawLogs:  "2026-08-18T10:00:00Z INFO starting agent\n2026-08-18T10:00:05Z INFO connected to gRPC",
+			RawLogs:   "2026-08-18T10:00:00Z INFO starting agent\n2026-08-18T10:00:05Z INFO connected to gRPC",
 			LineCount: 2,
 		},
 		{
 			Source:    "docker:nginx",
-			RawLogs:  "2026-08-18T10:00:00Z [notice] 1#1: using the \"epoll\" event method\n2026-08-18T10:00:01Z 127.0.0.1 - GET / HTTP/1.1 200",
+			RawLogs:   "2026-08-18T10:00:00Z [notice] 1#1: using the \"epoll\" event method\n2026-08-18T10:00:01Z 127.0.0.1 - GET / HTTP/1.1 200",
 			LineCount: 2,
 		},
 	}
@@ -47,12 +47,12 @@ func TestAnalyzeLogBundles_CriticalIssue(t *testing.T) {
 	bundles := []*pb.LogSourceBundle{
 		{
 			Source:    "journalctl:api-service",
-			RawLogs:  "2026-08-18T10:00:00Z panic: runtime error: invalid memory address or nil pointer dereference\ngoroutine 1 [running]:",
+			RawLogs:   "2026-08-18T10:00:00Z panic: runtime error: invalid memory address or nil pointer dereference\ngoroutine 1 [running]:",
 			LineCount: 2,
 		},
 		{
 			Source:    "docker:postgres",
-			RawLogs:  "2026-08-18T10:00:00Z FATAL: could not connect to database: connection refused",
+			RawLogs:   "2026-08-18T10:00:00Z FATAL: could not connect to database: connection refused",
 			LineCount: 1,
 		},
 	}
@@ -90,7 +90,7 @@ func TestAnalyzeLogBundles_SecurityBruteForce(t *testing.T) {
 	bundles := []*pb.LogSourceBundle{
 		{
 			Source:    "journalctl:sshd",
-			RawLogs:  sshLogs,
+			RawLogs:   sshLogs,
 			LineCount: 4,
 		},
 	}
@@ -119,7 +119,7 @@ func TestAnalyzeLogBundles_AnomalyPattern(t *testing.T) {
 	bundles := []*pb.LogSourceBundle{
 		{
 			Source:    "docker:worker",
-			RawLogs:  "2026-08-18T10:00:01Z container back-off restarting failed container",
+			RawLogs:   "2026-08-18T10:00:01Z container back-off restarting failed container",
 			LineCount: 1,
 		},
 	}

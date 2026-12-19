@@ -4,6 +4,17 @@
 // - protoc             v3.21.12
 // source: proto/node_agent/v1/node_agent.proto
 
+// Protocol between the AutoHost API (server) and the node agent (client).
+//
+// The agent dials the API and authenticates every RPC with its node token in the
+// "authorization" metadata ("Bearer autohost-node_...") and, when mTLS is configured, with its
+// client certificate (CN = node ID). The node is always taken from those credentials, never from a
+// message field. See api/grpc.md for the connection lifecycle and the message flows.
+//
+// Compatibility: agents and API servers of different versions talk to each other. Never renumber or
+// reuse a field, add new fields instead of changing the meaning of existing ones, and make every new
+// field optional for the receiver (the zero value must mean "not set").
+
 package nodepb
 
 import (
@@ -21,19 +32,20 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	NodeAgentService_RegisterCommands_FullMethodName = "/node_agent.v1.NodeAgentService/RegisterCommands"
 	NodeAgentService_Connect_FullMethodName          = "/node_agent.v1.NodeAgentService/Connect"
-	NodeAgentService_ReportMetrics_FullMethodName    = "/node_agent.v1.NodeAgentService/ReportMetrics"
 )
 
 // NodeAgentServiceClient is the client API for NodeAgentService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type NodeAgentServiceClient interface {
-	// Agent streams its commands; server upserts them all, then acks.
+	// Announces the agent's commands. Called on every (re)connection, before Connect: the agent streams
+	// one RegisterCommandRequest per command and the API answers once with how many it upserted.
 	RegisterCommands(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[RegisterCommandRequest, RegisterCommandsResponse], error)
-	// Long-lived bidirectional stream used to dispatch jobs and receive results.
+	// The agent's long-lived session. While it is open the node is online and the API can send it jobs
+	// and requests; the agent sends heartbeats, metrics and results. The agent reconnects 10 s after the
+	// stream ends. The API re-checks the node's enrollment every minute and closes the stream with
+	// UNAUTHENTICATED if the node was deleted or its tokens revoked.
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[NodeMessage, ServerMessage], error)
-	// Send node system metrics to the server.
-	ReportMetrics(ctx context.Context, in *MetricRequest, opts ...grpc.CallOption) (*MetricResponse, error)
 }
 
 type nodeAgentServiceClient struct {
@@ -70,26 +82,18 @@ func (c *nodeAgentServiceClient) Connect(ctx context.Context, opts ...grpc.CallO
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type NodeAgentService_ConnectClient = grpc.BidiStreamingClient[NodeMessage, ServerMessage]
 
-func (c *nodeAgentServiceClient) ReportMetrics(ctx context.Context, in *MetricRequest, opts ...grpc.CallOption) (*MetricResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MetricResponse)
-	err := c.cc.Invoke(ctx, NodeAgentService_ReportMetrics_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // NodeAgentServiceServer is the server API for NodeAgentService service.
 // All implementations must embed UnimplementedNodeAgentServiceServer
 // for forward compatibility.
 type NodeAgentServiceServer interface {
-	// Agent streams its commands; server upserts them all, then acks.
+	// Announces the agent's commands. Called on every (re)connection, before Connect: the agent streams
+	// one RegisterCommandRequest per command and the API answers once with how many it upserted.
 	RegisterCommands(grpc.ClientStreamingServer[RegisterCommandRequest, RegisterCommandsResponse]) error
-	// Long-lived bidirectional stream used to dispatch jobs and receive results.
+	// The agent's long-lived session. While it is open the node is online and the API can send it jobs
+	// and requests; the agent sends heartbeats, metrics and results. The agent reconnects 10 s after the
+	// stream ends. The API re-checks the node's enrollment every minute and closes the stream with
+	// UNAUTHENTICATED if the node was deleted or its tokens revoked.
 	Connect(grpc.BidiStreamingServer[NodeMessage, ServerMessage]) error
-	// Send node system metrics to the server.
-	ReportMetrics(context.Context, *MetricRequest) (*MetricResponse, error)
 	mustEmbedUnimplementedNodeAgentServiceServer()
 }
 
@@ -105,9 +109,6 @@ func (UnimplementedNodeAgentServiceServer) RegisterCommands(grpc.ClientStreaming
 }
 func (UnimplementedNodeAgentServiceServer) Connect(grpc.BidiStreamingServer[NodeMessage, ServerMessage]) error {
 	return status.Error(codes.Unimplemented, "method Connect not implemented")
-}
-func (UnimplementedNodeAgentServiceServer) ReportMetrics(context.Context, *MetricRequest) (*MetricResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReportMetrics not implemented")
 }
 func (UnimplementedNodeAgentServiceServer) mustEmbedUnimplementedNodeAgentServiceServer() {}
 func (UnimplementedNodeAgentServiceServer) testEmbeddedByValue()                          {}
@@ -144,36 +145,13 @@ func _NodeAgentService_Connect_Handler(srv interface{}, stream grpc.ServerStream
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type NodeAgentService_ConnectServer = grpc.BidiStreamingServer[NodeMessage, ServerMessage]
 
-func _NodeAgentService_ReportMetrics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MetricRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NodeAgentServiceServer).ReportMetrics(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NodeAgentService_ReportMetrics_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NodeAgentServiceServer).ReportMetrics(ctx, req.(*MetricRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // NodeAgentService_ServiceDesc is the grpc.ServiceDesc for NodeAgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var NodeAgentService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "node_agent.v1.NodeAgentService",
 	HandlerType: (*NodeAgentServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "ReportMetrics",
-			Handler:    _NodeAgentService_ReportMetrics_Handler,
-		},
-	},
+	Methods:     []grpc.MethodDesc{},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "RegisterCommands",

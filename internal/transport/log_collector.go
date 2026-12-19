@@ -86,7 +86,7 @@ func collectJournalctlLogs(ctx context.Context, unit string, lines int32) (*pb.L
 
 	return &pb.LogSourceBundle{
 		Source:    sourceName,
-		RawLogs:  strings.Join(sanitized, "\n"),
+		RawLogs:   strings.Join(sanitized, "\n"),
 		LineCount: int32(len(sanitized)),
 	}, nil
 }
@@ -147,7 +147,7 @@ func collectDockerLogs(ctx context.Context, containerName string, lines int32) (
 
 	return &pb.LogSourceBundle{
 		Source:    "docker:" + containerName,
-		RawLogs:  strings.Join(sanitized, "\n"),
+		RawLogs:   strings.Join(sanitized, "\n"),
 		LineCount: int32(len(sanitized)),
 	}, nil
 }
@@ -207,7 +207,7 @@ func collectAllSources(ctx context.Context, req *pb.CollectLogsPayload) ([]*pb.L
 			// Include a bundle with the error so the diagnostic report is complete.
 			bundle = &pb.LogSourceBundle{
 				Source:    source,
-				RawLogs:  "ERROR: " + err.Error(),
+				RawLogs:   "ERROR: " + err.Error(),
 				LineCount: 0,
 			}
 		}

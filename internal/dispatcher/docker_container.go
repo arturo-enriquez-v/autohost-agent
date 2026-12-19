@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"autohost-agent/internal/adapters/docker"
 
+	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/pkg/stdcopy"
 )
@@ -32,6 +34,7 @@ var safeContainerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_\-.]{0,127}$`
 //	container.start.<name>          → container start
 //	container.stop.<name>           → container stop
 //	container.restart.<name>        → container restart
+//	container.remove.<name>         → container remove (force)
 //	container.stats.<name>          → container stats (JSON)
 //	container.logs.<name>           → container logs (last 100 lines)
 func execContainerCommand(ctx context.Context, jobType string) ExecuteResult {
@@ -46,7 +49,7 @@ func execContainerCommand(ctx context.Context, jobType string) ExecuteResult {
 	case "list":
 		return containerList(ctx)
 
-	case "start", "stop", "restart":
+	case "start", "stop", "restart", "remove":
 		if len(parts) < 3 || parts[2] == "" {
 			return ExecuteResult{Err: fmt.Errorf("container %s: missing container name", action)}
 		}
@@ -83,14 +86,48 @@ func execContainerCommand(ctx context.Context, jobType string) ExecuteResult {
 
 // containerInfo is the JSON shape returned for each container in container.list.
 type containerInfo struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Image   string `json:"image"`
-	State   string `json:"state"`
-	Status  string `json:"status"`
-	CPU     string `json:"cpu,omitempty"`
-	Mem     string `json:"mem,omitempty"`
-	MemPerc string `json:"memPerc,omitempty"`
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Image   string          `json:"image"`
+	State   string          `json:"state"`
+	Status  string          `json:"status"`
+	CPU     string          `json:"cpu,omitempty"`
+	Mem     string          `json:"mem,omitempty"`
+	MemPerc string          `json:"mem_perc,omitempty"`
+	Ports   []ContainerPort `json:"ports,omitempty"`
+}
+
+// ContainerPort is a container port published on the host.
+type ContainerPort struct {
+	PublicPort  uint16 `json:"public"`
+	PrivatePort uint16 `json:"private"`
+	Protocol    string `json:"protocol"`
+}
+
+// publishedPorts returns the ports published on the host, one per host port and protocol (Docker lists
+// the IPv4 and IPv6 bindings separately), sorted by host port.
+func publishedPorts(ports []types.Port) []ContainerPort {
+	type key struct {
+		port  uint16
+		proto string
+	}
+	seen := make(map[key]bool)
+	var out []ContainerPort
+	for _, p := range ports {
+		k := key{p.PublicPort, p.Type}
+		if p.PublicPort == 0 || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, ContainerPort{PublicPort: p.PublicPort, PrivatePort: p.PrivatePort, Protocol: p.Type})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].PublicPort != out[j].PublicPort {
+			return out[i].PublicPort < out[j].PublicPort
+		}
+		return out[i].Protocol < out[j].Protocol
+	})
+	return out
 }
 
 // ContainerEntry is the public version of containerInfo used by the transport
@@ -104,6 +141,7 @@ type ContainerEntry struct {
 	CPU     string
 	Mem     string
 	MemPerc string
+	Ports   []ContainerPort
 }
 
 // ContainerSnapshotResult is returned by ContainerListSnapshot.
@@ -130,6 +168,7 @@ func ContainerListSnapshot(ctx context.Context) ContainerSnapshotResult {
 			CPU:     c.CPU,
 			Mem:     c.Mem,
 			MemPerc: c.MemPerc,
+			Ports:   c.Ports,
 		})
 	}
 	return ContainerSnapshotResult{Containers: entries}
@@ -168,6 +207,7 @@ func containerListRaw(ctx context.Context) ([]containerInfo, error) {
 			Image:  c.Image,
 			State:  c.State,
 			Status: c.Status,
+			Ports:  publishedPorts(c.Ports),
 		}
 
 		// Collect live stats for running containers
@@ -242,6 +282,11 @@ func containerAction(ctx context.Context, action, name string) ExecuteResult {
 		if err := cli.ContainerRestart(ctx, name, container.StopOptions{Timeout: &stopTimeout}); err != nil {
 			return ExecuteResult{Err: fmt.Errorf("docker restart %s: %w", name, err)}
 		}
+	case "remove":
+		if err := cli.ContainerRemove(ctx, name, container.RemoveOptions{Force: true}); err != nil {
+			return ExecuteResult{Err: fmt.Errorf("docker remove %s: %w", name, err)}
+		}
+		return ExecuteResult{Output: fmt.Sprintf("container %s removed", name)}
 	default:
 		return ExecuteResult{Err: fmt.Errorf("unsupported action %q", action)}
 	}
@@ -274,7 +319,7 @@ func containerStats(ctx context.Context, name string) ExecuteResult {
 		Name    string `json:"name"`
 		CPU     string `json:"cpu"`
 		Mem     string `json:"mem"`
-		MemPerc string `json:"memPerc"`
+		MemPerc string `json:"mem_perc"`
 	}
 
 	payload := singleStats{

@@ -19,11 +19,14 @@ const (
 )
 
 type AutoHealConfig struct {
-	Enabled                      bool           `json:"enabled"`
-	ConsecutiveFailuresThreshold int            `json:"consecutive_failures_threshold"`
-	GracePeriodSeconds           int64          `json:"grace_period_seconds"`
-	Restart                      RestartConfig  `json:"restart"`
-	Recreate                     RecreateConfig `json:"recreate"`
+	Enabled                      bool  `json:"enabled"`
+	ConsecutiveFailuresThreshold int   `json:"consecutive_failures_threshold"`
+	GracePeriodSeconds           int64 `json:"grace_period_seconds"`
+	// Container is the container restarted and recreated. Empty: the monitor's service name, which for
+	// HTTP and TCP checks may be just a label.
+	Container string         `json:"container,omitempty"`
+	Restart   RestartConfig  `json:"restart"`
+	Recreate  RecreateConfig `json:"recreate"`
 }
 
 type RestartConfig struct {
@@ -47,6 +50,8 @@ type ServiceHealthState struct {
 	LastActionTimestamp *int64        `json:"last_action_timestamp"`
 	FailureStartedAt    *int64        `json:"failure_started_at,omitempty"`
 	RecoveredAt         *int64        `json:"recovered_at,omitempty"`
+	// LastActionError is why the last restart or recreate command failed; empty when it succeeded.
+	LastActionError string `json:"last_action_error,omitempty"`
 }
 
 type CommandRunner interface {
@@ -54,7 +59,7 @@ type CommandRunner interface {
 }
 
 type AutoHealCallbacks struct {
-	OnStatusChange   func(serviceName string, previousStatus, newStatus ServiceStatus)
+	OnStatusChange    func(serviceName string, previousStatus, newStatus ServiceStatus)
 	OnCriticalFailure func(serviceName string, state *ServiceHealthState, err error)
 	OnLog             func(message string, level string)
 }

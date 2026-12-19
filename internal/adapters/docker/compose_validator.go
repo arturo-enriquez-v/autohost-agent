@@ -6,6 +6,7 @@ package docker
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -19,7 +20,7 @@ var (
 	// ErrForbiddenNamespace is returned when a service shares host namespaces.
 	ErrForbiddenNamespace = errors.New("security violation: sharing host namespaces (pid, ipc, uts, network) is forbidden")
 
-	// ErrForbiddenCapability is returned when a service requests dangerous Linux capabilities.
+	// ErrForbiddenCapability is returned when a service adds a Linux capability outside allowedCapabilities.
 	ErrForbiddenCapability = errors.New("security violation: dangerous capability in 'cap_add' is forbidden")
 
 	// ErrForbiddenDevice is returned when a service tries to map host devices.
@@ -30,38 +31,30 @@ var (
 
 	// ErrForbiddenVolume is returned when a volume mount targets sensitive host paths or escapes the app directory.
 	ErrForbiddenVolume = errors.New("security violation: volume mount targets a forbidden path or escapes app directory")
+
+	// ErrForbiddenInclude is returned when the compose pulls services from other files ('include', or
+	// 'extends' with a file): those files are not validated.
+	ErrForbiddenInclude = errors.New("security violation: 'include' and 'extends' from other files are forbidden")
 )
 
-// Dangerous Linux capabilities that allow container escape or host compromise.
-var dangerousCapabilities = map[string]bool{
-	"ALL":             true,
-	"CAP_ALL":         true,
-	"SYS_ADMIN":       true,
-	"CAP_SYS_ADMIN":   true,
-	"SYS_PTRACE":      true,
-	"CAP_SYS_PTRACE":  true,
-	"SYS_MODULE":      true,
-	"CAP_SYS_MODULE":  true,
-	"DAC_OVERRIDE":    true,
-	"CAP_DAC_OVERRIDE": true,
-	"DAC_READ_SEARCH": true,
-	"CAP_DAC_READ_SEARCH": true,
-	"SYS_RAWIO":       true,
-	"CAP_SYS_RAWIO":   true,
-	"SYS_BOOT":        true,
-	"CAP_SYS_BOOT":    true,
-	"SYS_CHROOT":      true,
-	"CAP_SYS_CHROOT":  true,
-	"SYS_TIME":        true,
-	"CAP_SYS_TIME":    true,
-	"AUDIT_CONTROL":   true,
-	"CAP_AUDIT_CONTROL": true,
-	"AUDIT_WRITE":     true,
-	"CAP_AUDIT_WRITE": true,
-	"MAC_ADMIN":       true,
-	"CAP_MAC_ADMIN":   true,
-	"MAC_OVERRIDE":    true,
-	"CAP_MAC_OVERRIDE": true,
+// allowedCapabilities are the capabilities a service may add (without the CAP_ prefix): what homelab
+// apps ask for (networking and VPNs, ping, file ownership, process priority, locked memory). Anything else,
+// e.g. SYS_ADMIN, SYS_PTRACE, BPF or DAC_READ_SEARCH, can break out of the container or read the host. The
+// API keeps the same list (internal/core/apps/capabilities.go): change both together.
+var allowedCapabilities = map[string]bool{
+	"NET_ADMIN":        true,
+	"NET_RAW":          true,
+	"NET_BIND_SERVICE": true,
+	"NET_BROADCAST":    true,
+	"CHOWN":            true,
+	"FOWNER":           true,
+	"FSETID":           true,
+	"SETUID":           true,
+	"SETGID":           true,
+	"KILL":             true,
+	"SYS_NICE":         true,
+	"SYS_RESOURCE":     true,
+	"IPC_LOCK":         true,
 }
 
 // Sensitive root/system paths that must never be mounted directly from the host.
@@ -87,9 +80,10 @@ var sensitiveHostPaths = []string{
 
 // composeRoot represents the top-level structure of a docker-compose.yml file.
 type composeRoot struct {
-	Version  string                     `yaml:"version"`
+	Version  string                    `yaml:"version"`
 	Services map[string]composeService `yaml:"services"`
-	Volumes  map[string]any             `yaml:"volumes"`
+	Volumes  map[string]any            `yaml:"volumes"`
+	Include  any                       `yaml:"include"`
 }
 
 // composeService represents a service block inside docker-compose.yml.
@@ -98,11 +92,14 @@ type composeService struct {
 	Pid         string   `yaml:"pid"`
 	Ipc         string   `yaml:"ipc"`
 	Uts         string   `yaml:"uts"`
+	UsernsMode  string   `yaml:"userns_mode"`
+	Cgroup      string   `yaml:"cgroup"`
 	NetworkMode string   `yaml:"network_mode"`
 	CapAdd      []string `yaml:"cap_add"`
 	Devices     []any    `yaml:"devices"`
 	SecurityOpt []string `yaml:"security_opt"`
 	Volumes     []any    `yaml:"volumes"`
+	Extends     any      `yaml:"extends"`
 }
 
 // ValidateCompose parses the given compose YAML content and enforces security policies.
@@ -119,6 +116,9 @@ func ValidateCompose(composeContent string, appDir string) error {
 
 	if len(root.Services) == 0 {
 		return errors.New("compose file contains no services")
+	}
+	if root.Include != nil {
+		return ErrForbiddenInclude
 	}
 
 	// Validate each service in the compose file.
@@ -141,14 +141,17 @@ func validateService(svcName string, svc composeService, appDir string, topLevel
 	if isHostNamespace(svc.Pid) || isHostNamespace(svc.Ipc) || isHostNamespace(svc.Uts) {
 		return fmt.Errorf("%w: (pid: %q, ipc: %q, uts: %q)", ErrForbiddenNamespace, svc.Pid, svc.Ipc, svc.Uts)
 	}
+	if isHostNamespace(svc.UsernsMode) || isHostNamespace(svc.Cgroup) {
+		return fmt.Errorf("%w: (userns_mode: %q, cgroup: %q)", ErrForbiddenNamespace, svc.UsernsMode, svc.Cgroup)
+	}
 	if strings.EqualFold(strings.TrimSpace(svc.NetworkMode), "host") {
 		return fmt.Errorf("%w: 'network_mode: host' is not permitted", ErrForbiddenNamespace)
 	}
 
 	// 3. Check capabilities (cap_add)
 	for _, cap := range svc.CapAdd {
-		normalized := strings.ToUpper(strings.TrimSpace(cap))
-		if dangerousCapabilities[normalized] {
+		normalized := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(cap)), "CAP_")
+		if !allowedCapabilities[normalized] {
 			return fmt.Errorf("%w: capability %q is not permitted", ErrForbiddenCapability, cap)
 		}
 	}
@@ -172,7 +175,14 @@ func validateService(svcName string, svc composeService, appDir string, topLevel
 		}
 	}
 
-	// 6. Check volumes
+	// 6. Check extends: a service of the same file is fine, one from another file is not validated.
+	if ext, ok := svc.Extends.(map[string]any); ok {
+		if _, hasFile := ext["file"]; hasFile {
+			return ErrForbiddenInclude
+		}
+	}
+
+	// 7. Check volumes
 	for _, vol := range svc.Volumes {
 		if err := validateVolume(vol, appDir, topLevelVolumes); err != nil {
 			return err
@@ -295,7 +305,45 @@ func validateVolume(vol any, appDir string, topLevelVolumes map[string]any) erro
 		if err != nil || strings.HasPrefix(rel, "..") || rel == ".." {
 			return fmt.Errorf("%w: bind path %q resolves to %q outside app directory %q", ErrForbiddenVolume, hostSource, targetAbsPath, cleanAppDir)
 		}
+
+		// Docker follows symlinks on the host: a symlink inside the app directory (an imported app brings
+		// its own files) must not lead the mount out of it.
+		realAppDir, err := resolveExistingPrefix(cleanAppDir)
+		if err != nil {
+			return fmt.Errorf("failed to resolve appDir: %w", err)
+		}
+		realTarget, err := resolveExistingPrefix(targetAbsPath)
+		if err != nil {
+			return fmt.Errorf("%w: cannot resolve bind path %q: %v", ErrForbiddenVolume, hostSource, err)
+		}
+		if rel, err := filepath.Rel(realAppDir, realTarget); err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+			return fmt.Errorf("%w: bind path %q follows a symlink outside app directory %q", ErrForbiddenVolume, hostSource, cleanAppDir)
+		}
 	}
 
 	return nil
+}
+
+// resolveExistingPrefix resolves the symlinks of the longest existing prefix of an absolute, clean path and
+// appends the part that does not exist yet (Docker creates it when mounting).
+func resolveExistingPrefix(path string) (string, error) {
+	existing, rest := path, ""
+	for {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			break
+		}
+		rest = filepath.Join(filepath.Base(existing), rest)
+		existing = parent
+	}
+	real, err := filepath.EvalSymlinks(existing)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(real, rest), nil
 }

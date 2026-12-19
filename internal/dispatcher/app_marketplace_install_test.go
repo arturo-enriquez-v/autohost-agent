@@ -6,6 +6,7 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +76,20 @@ services:
 
 	if err == nil {
 		t.Fatalf("expected error rejecting invalid env key, got nil")
+	}
+}
+
+func TestMarketplaceInstall_RejectsComposeSettingsInEnv(t *testing.T) {
+	for _, key := range []string{"COMPOSE_FILE", "compose_project_name", "DOCKER_HOST"} {
+		params := marketplaceInstallParams{
+			AppName: "testapp",
+			Compose: "services:\n  app:\n    image: nginx\n",
+			Env:     map[string]string{key: "/tmp/evil.yml"},
+		}
+		raw, _ := json.Marshal(params)
+		err := (&MarketplaceInstall{}).Execute(context.Background(), map[string]any{"params": string(raw)})
+		if err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Errorf("%s: expected the key to be rejected as reserved, got %v", key, err)
+		}
 	}
 }

@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"autohost-agent/internal/domain"
 	"autohost-agent/internal/adapters/docker"
+	"autohost-agent/internal/domain"
 )
 
 // AppStart starts a docker compose application.

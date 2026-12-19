@@ -29,10 +29,10 @@ type HTTPRequestLog struct {
 type caddyLogRecord struct {
 	TS      float64 `json:"ts"`
 	Request struct {
-		RemoteAddr string `json:"remote_ip"`
-		ClientIP   string `json:"client_ip"`
-		Method     string `json:"method"`
-		URI        string `json:"uri"`
+		RemoteAddr string              `json:"remote_ip"`
+		ClientIP   string              `json:"client_ip"`
+		Method     string              `json:"method"`
+		URI        string              `json:"uri"`
 		Headers    map[string][]string `json:"headers"`
 	} `json:"request"`
 	Status   int     `json:"status"`
