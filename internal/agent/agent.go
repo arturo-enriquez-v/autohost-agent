@@ -7,6 +7,7 @@ import (
 	"context"
 	"log"
 
+	"autohost-agent/internal/adapters/cloudflared"
 	"autohost-agent/internal/adapters/state"
 	"autohost-agent/internal/dispatcher"
 	"autohost-agent/internal/domain"
@@ -92,6 +93,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			log.Printf("✅ Version %s reported to API", a.version)
 		}
 	}
+
+	// Bring back the node's Cloudflare Tunnel, if one was set up.
+	go cloudflared.Default().Resume()
 
 	if a.certRenewalEnabled() {
 		go a.certRenewalLoop(ctx)
